@@ -11,7 +11,8 @@ enum class GameState : uint8_t {
     GamePause,
     GameResults,
     SettingsMain,
-    SettingsAudio // not usable
+    SettingsAudio, // not usable
+    UpdateMaps // Beatmap database update screen
 };
 
 enum class SpecialState : uint8_t {
