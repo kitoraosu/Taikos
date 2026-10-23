@@ -1,7 +1,16 @@
 # project:
 out/
 build/
-build1/
+build*/
+
+# Songs:
+Songs/
+Songs/**
+
+# Config & Database cache:
+songs.db
+config.ini
+config
 
 # IDE:
 .vs/
