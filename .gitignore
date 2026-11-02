@@ -12,6 +12,11 @@ songs.db
 config.ini
 config
 
+# Archives & Dist:
+*.zip
+*.tar.gz
+dist-*/
+
 # IDE:
 .vs/
 .vscode/
