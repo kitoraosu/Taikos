@@ -77,6 +77,7 @@ public:
     void Pause();
     void Stop();
     void SetVolume(float volume);
+    void SetSpeed(float speed);
     bool checkActive();
     void update(float dt);
 };
@@ -123,6 +124,8 @@ public:
     void stopAudio();
 
     void setAudioVolume(float volume);
+
+    void setAudioSpeed(float speed);
 
     void upAudioVol();
 

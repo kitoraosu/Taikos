@@ -63,6 +63,12 @@ private:
     std::unique_ptr<Button> btnFps240;
     std::unique_ptr<Button> btnFpsUnlimit;
 
+    // Skin Selector
+    sf::Text skinTitleText;
+    sf::Text currentSkinLabel;
+    std::unique_ptr<Button> btnPrevSkin;
+    std::unique_ptr<Button> btnNextSkin;
+
     // Colors
     sf::RectangleShape donColorBox;
     sf::RectangleShape kaColorBox;

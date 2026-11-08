@@ -1,6 +1,7 @@
 #include "SettingsScreen.hpp"
 #include "../../app/GameContext.hpp"
 #include "ScreenManager.hpp"
+#include "../skin/SkinManager.hpp"
 #include <iomanip>
 #include <sstream>
 
@@ -15,6 +16,8 @@ SettingsScreen::SettingsScreen(const sf::Font& f)
       hitsoundVolText(font, "HitSounds: 10.0%", 20),
       noteLimitText(font, "Max Notes on Screen: 50", 20),
       fpsLimitText(font, "Frame Rate Limit: Unlimited", 20),
+      skinTitleText(font, "Active Skin:", 20),
+      currentSkinLabel(font, "Default", 20),
       colorPicker(f)
 {
     // Title styling
@@ -95,6 +98,15 @@ SettingsScreen::SettingsScreen(const sf::Font& f)
     btnFps240     = std::make_unique<Button>(sf::Vector2f(840.0f, 490.0f), sf::Vector2f(70.0f, 35.0f), "240", font, 18, sf::Color(60, 60, 80));
     btnFpsUnlimit = std::make_unique<Button>(sf::Vector2f(920.0f, 490.0f), sf::Vector2f(100.0f, 35.0f), "Unlimit", font, 18, sf::Color(60, 60, 80));
 
+    // Skin Selector
+    skinTitleText.setFillColor(sf::Color::White);
+    skinTitleText.setPosition({ 680.0f, 535.0f });
+
+    btnPrevSkin = std::make_unique<Button>(sf::Vector2f(680.0f, 565.0f), sf::Vector2f(45.0f, 35.0f), "<", font, 18, sf::Color(60, 60, 80));
+    currentSkinLabel.setFillColor(sf::Color(255, 215, 60));
+    currentSkinLabel.setPosition({ 735.0f, 570.0f });
+    btnNextSkin = std::make_unique<Button>(sf::Vector2f(975.0f, 565.0f), sf::Vector2f(45.0f, 35.0f), ">", font, 18, sf::Color(60, 60, 80));
+
     // Back button
     btnBack = std::make_unique<Button>(sf::Vector2f(490.0f, 620.0f), sf::Vector2f(300.0f, 50.0f), "Back to Main Menu", font, 22, sf::Color(80, 80, 110));
 
@@ -107,6 +119,7 @@ SettingsScreen::SettingsScreen(const sf::Font& f)
         btnLimitMinus.get(), btnLimitPlus.get(),
         btnLimitPreset25.get(), btnLimitPreset50.get(), btnLimitPreset100.get(), btnLimitPreset15k.get(), btnLimitPresetInf.get(),
         btnFps60.get(), btnFps120.get(), btnFps240.get(), btnFpsUnlimit.get(),
+        btnPrevSkin.get(), btnNextSkin.get(),
         btnBack.get()
     };
 }
@@ -182,6 +195,11 @@ void SettingsScreen::refreshUI(GameContext& ctx) {
     setFpsBtnColor(btnFps120.get(), fps == 120);
     setFpsBtnColor(btnFps240.get(), fps == 240);
     setFpsBtnColor(btnFpsUnlimit.get(), fps <= 0);
+
+    // Skin label
+    std::string skin = ctx.config.getCurrentSkin();
+    if (skin.length() > 16) skin = skin.substr(0, 14) + "...";
+    currentSkinLabel.setString(skin);
 
     // Color previews
     donColorBox.setFillColor(ctx.config.getDonColour());
@@ -318,6 +336,29 @@ void SettingsScreen::onEnter(GameContext& ctx) {
         refreshUI(ctx);
     });
 
+    // Skin switcher callbacks
+    btnPrevSkin->setCallback([this, &ctx]() {
+        auto skins = SkinManager::getAvailableSkins();
+        if (skins.empty()) return;
+        std::string cur = ctx.config.getCurrentSkin();
+        auto it = std::find(skins.begin(), skins.end(), cur);
+        size_t idx = (it != skins.end()) ? static_cast<size_t>(std::distance(skins.begin(), it)) : 0;
+        idx = (idx == 0) ? (skins.size() - 1) : (idx - 1);
+        ctx.config.setCurrentSkin(skins[idx]);
+        refreshUI(ctx);
+    });
+
+    btnNextSkin->setCallback([this, &ctx]() {
+        auto skins = SkinManager::getAvailableSkins();
+        if (skins.empty()) return;
+        std::string cur = ctx.config.getCurrentSkin();
+        auto it = std::find(skins.begin(), skins.end(), cur);
+        size_t idx = (it != skins.end()) ? static_cast<size_t>(std::distance(skins.begin(), it)) : 0;
+        idx = (idx + 1) % skins.size();
+        ctx.config.setCurrentSkin(skins[idx]);
+        refreshUI(ctx);
+    });
+
     // Back button
     btnBack->setCallback([&ctx]() {
         ctx.config.saveConfig();
@@ -412,6 +453,8 @@ void SettingsScreen::render(sf::RenderTarget& target, GameContext& ctx) {
     target.draw(hitsoundVolText);
     target.draw(noteLimitText);
     target.draw(fpsLimitText);
+    target.draw(skinTitleText);
+    target.draw(currentSkinLabel);
 
     target.draw(donColorBox);
     target.draw(kaColorBox);

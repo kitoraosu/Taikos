@@ -23,11 +23,20 @@ pub extern "C" fn rosu_beatmap_free(bm_ptr: *mut Beatmap) {
 
 #[no_mangle]
 pub extern "C" fn rosu_beatmap_taiko_stars(bm_ptr: *const Beatmap) -> f64 {
+    rosu_beatmap_taiko_stars_with_mods(bm_ptr, 0)
+}
+
+#[no_mangle]
+pub extern "C" fn rosu_beatmap_taiko_stars_with_mods(bm_ptr: *const Beatmap, mods: u32) -> f64 {
     if bm_ptr.is_null() {
         return 0.0;
     }
     let bm = unsafe { &*bm_ptr };
-    match TaikoPerformance::new(bm).calculate() {
+    let mut perf = TaikoPerformance::new(bm);
+    if mods != 0 {
+        perf = perf.mods(mods);
+    }
+    match perf.calculate() {
         Ok(attrs) => attrs.stars(),
         Err(_) => 0.0,
     }
@@ -41,12 +50,27 @@ pub extern "C" fn rosu_beatmap_taiko_pp(
     n100: u32,
     n_misses: u32,
 ) -> f64 {
+    rosu_beatmap_taiko_pp_with_mods(bm_ptr, combo, n300, n100, n_misses, 0)
+}
+
+#[no_mangle]
+pub extern "C" fn rosu_beatmap_taiko_pp_with_mods(
+    bm_ptr: *const Beatmap,
+    combo: u32,
+    n300: u32,
+    n100: u32,
+    n_misses: u32,
+    mods: u32,
+) -> f64 {
     if bm_ptr.is_null() {
         return 0.0;
     }
     let bm = unsafe { &*bm_ptr };
     let mut perf = TaikoPerformance::new(bm);
     perf = perf.combo(combo).n300(n300).n100(n100).misses(n_misses);
+    if mods != 0 {
+        perf = perf.mods(mods);
+    }
     match perf.calculate() {
         Ok(attrs) => attrs.pp(),
         Err(_) => 0.0,

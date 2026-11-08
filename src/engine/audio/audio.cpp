@@ -212,6 +212,13 @@ void Music::SetVolume(float volume) {
     }
 }
 
+void Music::SetSpeed(float speed) {
+    if (stream && initialFreq > 0.0f) {
+        float targetFreq = std::clamp(initialFreq * speed, 1000.0f, 384000.0f);
+        BASS_ChannelSetAttribute(stream, BASS_ATTRIB_FREQ, targetFreq);
+    }
+}
+
 bool Music::checkActive() {
     if (!stream) return false;
     return BASS_ChannelIsActive(stream) == BASS_ACTIVE_PLAYING;
@@ -355,6 +362,10 @@ void Audio::setAudioVolume(float volume) {
     if (volume < 0.01f) volume = 0.0f;
     this->musicVolume = std::clamp(volume, 0.0f, 1.0f);
     this->music.SetVolume(this->musicVolume);
+}
+
+void Audio::setAudioSpeed(float speed) {
+    this->music.SetSpeed(speed);
 }
 
 void Audio::upAudioVol() {

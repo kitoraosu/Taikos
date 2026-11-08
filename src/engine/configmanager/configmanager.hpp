@@ -147,6 +147,7 @@ private:
     bool EnableNoteLimiter = false;
     int MaxNotesOnScreen = 50;
     int FpsLimit = 0; // 0 = Unlimited, 60, 120, 240
+    std::string CurrentSkin = "Default";
 
     static sf::Color parseColor(const std::string& val) {
         std::vector<int> comps;
@@ -244,6 +245,8 @@ public:
                     MaxNotesOnScreen = std::clamp(std::stoi(val), 1, 20000);
                 } else if (key == "FpsLimit") {
                     FpsLimit = std::max(0, std::stoi(val));
+                } else if (key == "CurrentSkin" || key == "Skin") {
+                    CurrentSkin = trimString(val);
                 }
             } catch (...) {}
         }
@@ -279,6 +282,7 @@ public:
         file << "EnableNoteLimiter: " << (EnableNoteLimiter ? "1" : "0") << "\n";
         file << "MaxNotesOnScreen: " << MaxNotesOnScreen << "\n";
         file << "FpsLimit: " << FpsLimit << "\n";
+        file << "CurrentSkin: " << CurrentSkin << "\n";
 
         file.close();
         return true;
@@ -304,6 +308,7 @@ public:
     bool isNoteLimiterEnabled() const { return EnableNoteLimiter; }
     int getMaxNotesOnScreen() const { return MaxNotesOnScreen; }
     int getFpsLimit() const { return FpsLimit; }
+    std::string getCurrentSkin() const { return CurrentSkin; }
 
     // Setters
     void setSoundsVol(float v) { HitSoundsVolume = std::clamp(v, 0.0f, 1.0f); saveConfig(); }
@@ -325,4 +330,5 @@ public:
     void setNoteLimiterEnabled(bool en) { EnableNoteLimiter = en; saveConfig(); }
     void setMaxNotesOnScreen(int n) { MaxNotesOnScreen = std::clamp(n, 1, 20000); saveConfig(); }
     void setFpsLimit(int limit) { FpsLimit = std::max(0, limit); saveConfig(); }
+    void setCurrentSkin(const std::string& s) { CurrentSkin = s; saveConfig(); }
 };

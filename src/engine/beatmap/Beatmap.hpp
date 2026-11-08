@@ -42,6 +42,7 @@ public:
     // Timing & Objects
     std::vector<TimingPoint> timingPoints;
     std::vector<TaikoHitObject> hitObjects;
+    std::vector<ScrollPoint> scrollTable;
 
     // osu!stable Taiko хит-окна (± ms)
     double hitWindow300 = 35.0;
@@ -50,6 +51,7 @@ public:
 
     // Методы расчета
     void calculateDifficultyVariables();
+    void buildScrollTable();
     void computeObjectVelocities();
 
     double getBeatLengthAt(double time, bool allowMultiplier = true) const;

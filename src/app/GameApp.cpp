@@ -109,7 +109,8 @@ void GameApp::run() {
         font,
         screenManager,
         std::nullopt,
-        TaikoScore()
+        TaikoScore(),
+        ModManager()
     };
 
     // Стартовый экран: Главное меню
@@ -155,7 +156,8 @@ void GameApp::runScreenshots() {
         font,
         screenManager,
         std::nullopt,
-        TaikoScore()
+        TaikoScore(),
+        ModManager()
     };
 
     auto saveShot = [&](const std::string& path) {
@@ -186,5 +188,11 @@ void GameApp::runScreenshots() {
     screenManager.handleEvent(keyDown, ctx);
     for (int i = 0; i < 20; ++i) screenManager.update(0.05f, ctx);
     saveShot("assets/screenshots/song_select.png");
+
+    // Open Mods Modal and capture screenshot
+    sf::Event keyF1 = sf::Event::KeyPressed{ sf::Keyboard::Key::F1, sf::Keyboard::Scancode::F1, false, false, false, false };
+    screenManager.handleEvent(keyF1, ctx);
+    screenManager.update(0.05f, ctx);
+    saveShot("assets/screenshots/mod_select.png");
 }
 

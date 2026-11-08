@@ -93,6 +93,9 @@ void ResultScreen::onEnter(GameContext& ctx) {
 
     std::ostringstream ssPP;
     ssPP << "Performance: " << std::fixed << std::setprecision(2) << score.pp << " pp";
+    if (ctx.mods.getMask() != 0) {
+        ssPP << " (+" << ctx.mods.getModString() << ")";
+    }
     ppText.setString(ssPP.str());
 
     retryBtn->setCallback([&ctx]() {

@@ -71,6 +71,7 @@ private:
     sf::Text comboText;
     sf::Text accText;
     sf::Text ppText;
+    sf::Text modsHudText;
     sf::Text songTitleText;
     sf::RectangleShape progressBarBg;
     sf::RectangleShape progressBar;
@@ -79,6 +80,10 @@ private:
     HitErrorBar hitErrorBar;
     RosuBeatmapHandle rosuHandle;
     double currentPP = 0.0;
+    float noteSpeedMultiplier = 1.0f;
+    double hitWindow300 = 35.0;
+    double hitWindow100 = 80.0;
+    double hitWindow50 = 95.0;
 
     // Эффекты
     std::vector<HitEffect> hitEffects;
