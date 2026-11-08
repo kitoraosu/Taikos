@@ -75,10 +75,13 @@ private:
         std::string acronym;
         std::string name;
         std::string description;
+        uint8_t group;
+        double multiplier;
         sf::FloatRect bounds;
     };
     std::vector<ModButton> modButtons;
     std::unique_ptr<Button> modResetBtn;
+    std::unique_ptr<Button> modShuffleBtn;
     std::unique_ptr<Button> modCloseBtn;
     int hoveredModIndex = -1;
 

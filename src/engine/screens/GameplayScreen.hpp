@@ -9,6 +9,7 @@
 #include "../video/VideoPlayer.hpp"
 #include "../ui/HitErrorBar.hpp"
 #include "../beatmap/RosuPP.hpp"
+#include "../rails/RailSystem.hpp"
 #include <vector>
 #include <deque>
 #include <memory>
@@ -76,11 +77,13 @@ private:
     sf::RectangleShape progressBarBg;
     sf::RectangleShape progressBar;
 
-    // UR / Hit Error Bar & rosu-pp
+    // UR / Hit Error Bar & rosu-pp & Rails
     HitErrorBar hitErrorBar;
     RosuBeatmapHandle rosuHandle;
+    Rails::RailManager railManager;
     double currentPP = 0.0;
     float noteSpeedMultiplier = 1.0f;
+    float initialSongSpeed = 1.0f;
     double hitWindow300 = 35.0;
     double hitWindow100 = 80.0;
     double hitWindow50 = 95.0;

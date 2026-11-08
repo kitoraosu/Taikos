@@ -173,12 +173,15 @@ void GameplayScreen::onEnter(GameContext& ctx) {
     texturesLoaded = hitCircleTex.loadFromFile(SkinManager::resolveTexture(currentSkin, "hitcircle.png").string()) &&
                      hitCircleOverTex.loadFromFile(SkinManager::resolveTexture(currentSkin, "hitcircleover.png").string());
 
-    // Расчет хит-окон с учетом модов (HR / EZ)
+    // Расчет хит-окон с учетом модов (HR / EZ / Precise)
     float od = beatmap.overallDifficulty;
     if (ctx.mods.has(Mod::HardRock)) {
         od = std::min(10.0f, od * 1.4f);
     } else if (ctx.mods.has(Mod::Easy)) {
         od = od * 0.5f;
+    }
+    if (ctx.mods.has(Mod::Precise)) {
+        od = std::min(10.0f, od + 2.0f);
     }
     hitWindow50  = mapDifficultyRange(od, 135.0, 95.0, 70.0);
     hitWindow100 = mapDifficultyRange(od, 120.0, 80.0, 50.0);
@@ -189,7 +192,10 @@ void GameplayScreen::onEnter(GameContext& ctx) {
     if (ctx.mods.has(Mod::HardRock)) noteSpeedMultiplier = 1.4f;
     else if (ctx.mods.has(Mod::Easy)) noteSpeedMultiplier = 0.8f;
 
-    // Модификаторы нот Swap / Random
+    // Скорость воспроизведения
+    initialSongSpeed = ctx.mods.getSpeedRate();
+
+    // Модификаторы нот Swap / Random / AllBig / NoFinishers / ConstantSpeed
     if (ctx.mods.has(Mod::Swap)) {
         for (auto& obj : beatmap.hitObjects) {
             obj.color = (obj.color == TaikoColor::Don) ? TaikoColor::Kat : TaikoColor::Don;
@@ -197,6 +203,22 @@ void GameplayScreen::onEnter(GameContext& ctx) {
     } else if (ctx.mods.has(Mod::Random)) {
         for (auto& obj : beatmap.hitObjects) {
             obj.color = (rand() % 2 == 0) ? TaikoColor::Don : TaikoColor::Kat;
+        }
+    }
+
+    if (ctx.mods.has(Mod::AllBig)) {
+        for (auto& obj : beatmap.hitObjects) {
+            obj.isBig = true;
+        }
+    } else if (ctx.mods.has(Mod::NoFinishers)) {
+        for (auto& obj : beatmap.hitObjects) {
+            obj.isBig = false;
+        }
+    }
+
+    if (ctx.mods.has(Mod::ConstantSpeed)) {
+        for (auto& obj : beatmap.hitObjects) {
+            obj.speed = 1.0;
         }
     }
 
@@ -727,21 +749,43 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
     target.draw(hitTargetOuter);
     target.draw(hitTargetInner);
 
-    // 3. Ноты (движутся справа налево к TARGET_X)
+    // Beat phase for pulse/stutter/blink/wave
+    double beatLength = beatmap.getBeatLengthAt(currentAudioPos, false);
+    if (beatLength <= 1.0) beatLength = 500.0;
+    double beatPhase = fmod(std::max(0.0, currentAudioPos), beatLength) / beatLength;
+
+    // Curved Rail Track rendering (behind notes)
+    if (ctx.mods.has(Mod::Zigzag) || ctx.mods.has(Mod::UTurn) || ctx.mods.has(Mod::Spiral) ||
+        ctx.mods.has(Mod::Loop) || ctx.mods.has(Mod::Elbow) || ctx.mods.has(Mod::Maze)) {
+        const auto& curve = railManager.getActiveCurve(ctx.mods);
+        if (!curve.pts.empty()) {
+            sf::VertexArray railLine(sf::PrimitiveType::LineStrip);
+            for (const auto& pt : curve.pts) {
+                railLine.append(sf::Vertex{ { pt.x, pt.y }, sf::Color(80, 95, 130, 160) });
+            }
+            target.draw(railLine);
+        }
+    }
+
+    // 3. Ноты (движутся по рельсам к TARGET_X)
     std::vector<int> visibleIndices;
     visibleIndices.reserve(64);
     int maxNotes = (ctx.config.isNoteLimiterEnabled() && ctx.config.getMaxNotesOnScreen() < 15000)
                    ? ctx.config.getMaxNotesOnScreen()
                    : 999999;
 
+    float laneDist = 1280.0f - TARGET_X;
+
     for (size_t i = nextNoteIndex; i < beatmap.hitObjects.size(); ++i) {
         const auto& note = beatmap.hitObjects[i];
         if (note.hit) continue;
 
         float speed = static_cast<float>(note.speed) * noteSpeedMultiplier;
-        float nx = TARGET_X + static_cast<float>(note.time - currentAudioPos) * speed;
-        if (nx < TARGET_X - 140.0f) continue;
-        if (nx > 1340.0f) {
+        float ahead = static_cast<float>(note.time - currentAudioPos) * speed;
+        float u = ahead / laneDist;
+
+        if (u < -0.15f) continue;
+        if (u > 1.25f) {
             if (note.time > currentAudioPos + 4000) break;
             continue;
         }
@@ -756,19 +800,53 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
     for (int idx = static_cast<int>(visibleIndices.size()) - 1; idx >= 0; --idx) {
         const auto& note = beatmap.hitObjects[visibleIndices[idx]];
         float speed = static_cast<float>(note.speed) * noteSpeedMultiplier;
-        float nx = TARGET_X + static_cast<float>(note.time - currentAudioPos) * speed;
+        float ahead = static_cast<float>(note.time - currentAudioPos) * speed;
+        float u = ahead / laneDist;
 
-        // Hidden mod: note fades out over first 37.5% of its travel towards drum (taiko-rs/lazer)
+        bool isKat = (note.color == TaikoColor::Kat);
+        sf::Vector2f notePos = railManager.getNotePosition(u, ctx.mods, currentAudioPos, beatPhase, isKat, idx);
+
+        // Visual mods: Hidden / Sudden / Blink
         float alphaMult = 1.0f;
         if (ctx.mods.has(Mod::Hidden)) {
-            float u = (nx - TARGET_X) / (1280.0f - TARGET_X);
             alphaMult = std::clamp((u - 0.625f) / 0.375f, 0.0f, 1.0f);
+        } else if (ctx.mods.has(Mod::Sudden)) {
+            alphaMult = std::clamp((0.40f - u) / 0.25f, 0.0f, 1.0f);
         }
+
+        if (ctx.mods.has(Mod::Blink) && beatPhase > 0.5) {
+            alphaMult = 0.0f;
+        }
+
         if (alphaMult <= 0.005f) continue;
 
         // Крупный канонический размер нот!
         float radius = note.isBig ? 68.0f : 48.0f;
-        sf::Color baseNoteColor = (note.color == TaikoColor::Don) ? ctx.config.getDonColour() : ctx.config.getKaColour();
+
+        // Цвет ноты: Colorless / Party / Standard
+        sf::Color baseNoteColor;
+        if (ctx.mods.has(Mod::Colorless)) {
+            baseNoteColor = sf::Color(170, 175, 185);
+        } else if (ctx.mods.has(Mod::Party)) {
+            float hue = fmod(static_cast<float>(currentAudioPos * 0.002 + idx * 0.2), 1.0f);
+            float h = hue * 6.0f;
+            int hi = static_cast<int>(h);
+            float f = h - hi;
+            float q = 1.0f - f;
+            float r = 0, g = 0, b = 0;
+            switch (hi % 6) {
+                case 0: r = 1; g = f; b = 0; break;
+                case 1: r = q; g = 1; b = 0; break;
+                case 2: r = 0; g = 1; b = f; break;
+                case 3: r = 0; g = q; b = 1; break;
+                case 4: r = f; g = 0; b = 1; break;
+                case 5: r = 1; g = 0; b = q; break;
+            }
+            baseNoteColor = sf::Color(static_cast<uint8_t>(r * 255), static_cast<uint8_t>(g * 255), static_cast<uint8_t>(b * 255));
+        } else {
+            baseNoteColor = isKat ? ctx.config.getKaColour() : ctx.config.getDonColour();
+        }
+
         sf::Color noteColor(baseNoteColor.r, baseNoteColor.g, baseNoteColor.b, static_cast<uint8_t>(baseNoteColor.a * alphaMult));
         sf::Color overColor(255, 255, 255, static_cast<uint8_t>(255 * alphaMult));
 
@@ -778,7 +856,7 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
             float scale = (radius * 2.0f) / static_cast<float>(texSize.x);
             noteSprite.setScale({ scale, scale });
             noteSprite.setOrigin({ texSize.x / 2.0f, texSize.y / 2.0f });
-            noteSprite.setPosition({ nx, NOTE_Y });
+            noteSprite.setPosition(notePos);
             noteSprite.setColor(noteColor);
             target.draw(noteSprite);
 
@@ -787,13 +865,13 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
             float scaleOver = (radius * 2.0f) / static_cast<float>(overSize.x);
             overSprite.setScale({ scaleOver, scaleOver });
             overSprite.setOrigin({ overSize.x / 2.0f, overSize.y / 2.0f });
-            overSprite.setPosition({ nx, NOTE_Y });
+            overSprite.setPosition(notePos);
             overSprite.setColor(overColor);
             target.draw(overSprite);
         } else {
             sf::CircleShape fallbackCircle(radius);
             fallbackCircle.setOrigin({ radius, radius });
-            fallbackCircle.setPosition({ nx, NOTE_Y });
+            fallbackCircle.setPosition(notePos);
             fallbackCircle.setFillColor(noteColor);
             fallbackCircle.setOutlineThickness(3.5f);
             fallbackCircle.setOutlineColor(overColor);

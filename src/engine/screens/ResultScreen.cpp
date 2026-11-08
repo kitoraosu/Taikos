@@ -93,8 +93,8 @@ void ResultScreen::onEnter(GameContext& ctx) {
 
     std::ostringstream ssPP;
     ssPP << "Performance: " << std::fixed << std::setprecision(2) << score.pp << " pp";
-    if (ctx.mods.getMask() != 0) {
-        ssPP << " (+" << ctx.mods.getModString() << ")";
+    if (!ctx.mods.getActiveModsLabel().empty()) {
+        ssPP << " (+" << ctx.mods.getActiveModsLabel() << ")";
     }
     ppText.setString(ssPP.str());
 
