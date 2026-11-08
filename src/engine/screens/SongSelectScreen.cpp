@@ -94,36 +94,37 @@ SongSelectScreen::SongSelectScreen(const sf::Font& f)
 
 void SongSelectScreen::initModButtons() {
     modButtons.clear();
-    float startX = 230.0f;
-    float cardW = 95.0f;
-    float cardH = 70.0f;
-    float gapX = 15.0f;
 
-    // Difficulty Reduction (Y: 175)
-    float y1 = 175.0f;
-    modButtons.push_back({ Mod::Easy, "EZ", "Easy", "0.5x, Larger windows", sf::FloatRect({ startX + 0 * (cardW + gapX), y1 }, { cardW, cardH }) });
-    modButtons.push_back({ Mod::NoFail, "NF", "NoFail", "0.5x, Cannot fail", sf::FloatRect({ startX + 1 * (cardW + gapX), y1 }, { cardW, cardH }) });
-    modButtons.push_back({ Mod::HalfTime, "HT", "HalfTime", "0.3x, 0.75x speed", sf::FloatRect({ startX + 2 * (cardW + gapX), y1 }, { cardW, cardH }) });
+    float startX = 56.0f;
+    float startY = 106.0f;
+    float cardW = 138.0f;
+    float cardH = 34.0f;
+    float gapX = 8.0f;
+    float gapY = 4.0f;
 
-    // Difficulty Increase (Y: 295)
-    float y2 = 295.0f;
-    modButtons.push_back({ Mod::HardRock, "HR", "HardRock", "1.06x, Strict OD & fast", sf::FloatRect({ startX + 0 * (cardW + gapX), y2 }, { cardW, cardH }) });
-    modButtons.push_back({ Mod::SuddenDeath, "SD", "SuddenDeath", "1.0x, Miss = Fail", sf::FloatRect({ startX + 1 * (cardW + gapX), y2 }, { cardW, cardH }) });
-    modButtons.push_back({ Mod::Perfect, "PF", "Perfect", "1.0x, Only 300 allowed", sf::FloatRect({ startX + 2 * (cardW + gapX), y2 }, { cardW, cardH }) });
-    modButtons.push_back({ Mod::DoubleTime, "DT", "DoubleTime", "1.12x, 1.5x speed", sf::FloatRect({ startX + 3 * (cardW + gapX), y2 }, { cardW, cardH }) });
-    modButtons.push_back({ Mod::Nightcore, "NC", "Nightcore", "1.12x, Pitch 1.5x", sf::FloatRect({ startX + 4 * (cardW + gapX), y2 }, { cardW, cardH }) });
-    modButtons.push_back({ Mod::Hidden, "HD", "Hidden", "1.06x, Notes fade out", sf::FloatRect({ startX + 5 * (cardW + gapX), y2 }, { cardW, cardH }) });
-    modButtons.push_back({ Mod::Flashlight, "FL", "Flashlight", "1.12x, Limited vision", sf::FloatRect({ startX + 6 * (cardW + gapX), y2 }, { cardW, cardH }) });
+    for (uint8_t g = 0; g < 8; ++g) {
+        float colX = startX + g * (cardW + gapX);
+        int row = 0;
+        for (size_t i = 0; i < static_cast<size_t>(Mod::Count); ++i) {
+            if (MOD_DEFS[i].group == g) {
+                float rowY = startY + row * (cardH + gapY);
+                ModButton btn;
+                btn.mod = MOD_DEFS[i].id;
+                btn.acronym = MOD_DEFS[i].acronym;
+                btn.name = MOD_DEFS[i].name;
+                btn.description = MOD_DEFS[i].desc;
+                btn.group = MOD_DEFS[i].group;
+                btn.multiplier = MOD_DEFS[i].multiplier;
+                btn.bounds = sf::FloatRect({ colX, rowY }, { cardW, cardH });
+                modButtons.push_back(btn);
+                row++;
+            }
+        }
+    }
 
-    // Special & Conversion (Y: 415)
-    float y3 = 415.0f;
-    modButtons.push_back({ Mod::Autoplay, "AT", "Auto", "Watch perfect bot", sf::FloatRect({ startX + 0 * (cardW + gapX), y3 }, { cardW, cardH }) });
-    modButtons.push_back({ Mod::Relax, "RX", "Relax", "Any key hits note", sf::FloatRect({ startX + 1 * (cardW + gapX), y3 }, { cardW, cardH }) });
-    modButtons.push_back({ Mod::Swap, "SW", "Swap", "Invert Don <-> Kat", sf::FloatRect({ startX + 2 * (cardW + gapX), y3 }, { cardW, cardH }) });
-    modButtons.push_back({ Mod::Random, "RD", "Random", "Shuffle Don & Kat", sf::FloatRect({ startX + 3 * (cardW + gapX), y3 }, { cardW, cardH }) });
-
-    modResetBtn = std::make_unique<Button>(sf::Vector2f(230.0f, 565.0f), sf::Vector2f(140.0f, 40.0f), "Reset All", font, 18, sf::Color(70, 40, 40));
-    modCloseBtn = std::make_unique<Button>(sf::Vector2f(910.0f, 565.0f), sf::Vector2f(140.0f, 40.0f), "Close [Esc]", font, 18, sf::Color(45, 60, 95));
+    modShuffleBtn = std::make_unique<Button>(sf::Vector2f(810.0f, 600.0f), sf::Vector2f(115.0f, 38.0f), "Shuffle [R]", font, 16, sf::Color(65, 45, 95));
+    modResetBtn = std::make_unique<Button>(sf::Vector2f(940.0f, 600.0f), sf::Vector2f(115.0f, 38.0f), "Clear [Del]", font, 16, sf::Color(80, 40, 45));
+    modCloseBtn = std::make_unique<Button>(sf::Vector2f(1070.0f, 600.0f), sf::Vector2f(115.0f, 38.0f), "Close [Esc]", font, 16, sf::Color(45, 60, 95));
 }
 
 SongSelectScreen::~SongSelectScreen() {
@@ -539,6 +540,11 @@ void SongSelectScreen::onEnter(GameContext& ctx) {
         selectRandomBeatmap(ctx);
     });
 
+    modShuffleBtn->setCallback([this, &ctx]() {
+        ctx.mods.shuffle(static_cast<uint64_t>(std::time(nullptr)));
+        applySelectionMedia(ctx);
+    });
+
     modResetBtn->setCallback([this, &ctx]() {
         ctx.mods.clear();
         applySelectionMedia(ctx);
@@ -590,6 +596,7 @@ void SongSelectScreen::handleEvent(const sf::Event& event, GameContext& ctx) {
     if (isModSelectOpen) {
         if (const auto* mouseMoved = event.getIf<sf::Event::MouseMoved>()) {
             sf::Vector2f mPos = ctx.window.mapPixelToCoords(mouseMoved->position);
+            modShuffleBtn->updateHover(mPos);
             modResetBtn->updateHover(mPos);
             modCloseBtn->updateHover(mPos);
 
@@ -605,6 +612,7 @@ void SongSelectScreen::handleEvent(const sf::Event& event, GameContext& ctx) {
         if (const auto* mousePress = event.getIf<sf::Event::MouseButtonPressed>()) {
             if (mousePress->button == sf::Mouse::Button::Left) {
                 sf::Vector2f mPos = ctx.window.mapPixelToCoords(mousePress->position);
+                if (modShuffleBtn->handleClick(mPos)) return;
                 if (modResetBtn->handleClick(mPos)) return;
                 if (modCloseBtn->handleClick(mPos)) return;
 
@@ -616,7 +624,7 @@ void SongSelectScreen::handleEvent(const sf::Event& event, GameContext& ctx) {
                     }
                 }
 
-                sf::FloatRect modalRect({ 200.0f, 80.0f }, { 880.0f, 560.0f });
+                sf::FloatRect modalRect({ 40.0f, 30.0f }, { 1200.0f, 660.0f });
                 if (!modalRect.contains(mPos)) {
                     isModSelectOpen = false;
                     return;
@@ -627,6 +635,16 @@ void SongSelectScreen::handleEvent(const sf::Event& event, GameContext& ctx) {
         if (const auto* keyPressed = event.getIf<sf::Event::KeyPressed>()) {
             if (keyPressed->code == sf::Keyboard::Key::Escape || keyPressed->code == sf::Keyboard::Key::F1) {
                 isModSelectOpen = false;
+                return;
+            }
+            if (keyPressed->code == sf::Keyboard::Key::R) {
+                ctx.mods.shuffle(static_cast<uint64_t>(std::time(nullptr)));
+                applySelectionMedia(ctx);
+                return;
+            }
+            if (keyPressed->code == sf::Keyboard::Key::Delete || keyPressed->code == sf::Keyboard::Key::Backspace) {
+                ctx.mods.clear();
+                applySelectionMedia(ctx);
                 return;
             }
         }
@@ -825,6 +843,7 @@ void SongSelectScreen::update(float dt, GameContext& ctx) {
     tabRecordsBtn->update(dt);
 
     if (isModSelectOpen) {
+        modShuffleBtn->update(dt);
         modResetBtn->update(dt);
         modCloseBtn->update(dt);
     }
@@ -1155,112 +1174,181 @@ void SongSelectScreen::render(sf::RenderTarget& target, GameContext& ctx) {
 void SongSelectScreen::renderModSelector(sf::RenderTarget& target, GameContext& ctx) {
     // Backdrop dimming
     sf::RectangleShape backdrop({ 1280.0f, 720.0f });
-    backdrop.setFillColor(sf::Color(0, 0, 0, 195));
+    backdrop.setFillColor(sf::Color(0, 0, 0, 205));
     target.draw(backdrop);
 
-    // Modal background panel
-    sf::RectangleShape panel({ 880.0f, 560.0f });
-    panel.setPosition({ 200.0f, 80.0f });
-    panel.setFillColor(sf::Color(20, 22, 30, 250));
+    // Modal background panel (1200 x 660, centered on screen)
+    sf::RectangleShape panel({ 1200.0f, 660.0f });
+    panel.setPosition({ 40.0f, 30.0f });
+    panel.setFillColor(sf::Color(16, 18, 25, 250));
     panel.setOutlineThickness(2.0f);
-    panel.setOutlineColor(sf::Color(75, 95, 155));
+    panel.setOutlineColor(sf::Color(55, 65, 95));
     target.draw(panel);
 
     // Title
-    sf::Text titleText(font);
-    titleText.setCharacterSize(24);
+    sf::Text titleText(font, "GAMEPLAY MODIFIERS", 20);
+    titleText.setStyle(sf::Text::Bold);
     titleText.setFillColor(sf::Color::White);
-    titleText.setString("GAMEPLAY MODIFIERS");
-    titleText.setPosition({ 230.0f, 100.0f });
+    titleText.setPosition({ 56.0f, 42.0f });
     target.draw(titleText);
 
-    sf::Text subTitleText(font);
-    subTitleText.setCharacterSize(14);
-    subTitleText.setFillColor(sf::Color(160, 165, 185));
-    subTitleText.setString("Customize mechanics, speed, difficulty, and appearance (taiko-rs engine)");
-    subTitleText.setPosition({ 230.0f, 130.0f });
+    sf::Text subTitleText(font, "Taiko mechanics, scroll tricks, visual effects & playfield transforms", 12);
+    subTitleText.setFillColor(sf::Color(150, 155, 175));
+    subTitleText.setPosition({ 330.0f, 47.0f });
     target.draw(subTitleText);
 
-    // Section Headers
-    sf::Text sec1(font);
-    sec1.setCharacterSize(15);
-    sec1.setFillColor(sf::Color(100, 210, 150));
-    sec1.setString("DIFFICULTY REDUCTION");
-    sec1.setPosition({ 230.0f, 152.0f });
-    target.draw(sec1);
+    // Score multiplier at top right
+    std::ostringstream ssTopMult;
+    ssTopMult << "Score: " << std::fixed << std::setprecision(2) << ctx.mods.getMultiplier() << "x";
+    if (ctx.mods.has(Mod::Autoplay) || ctx.mods.has(Mod::Relax)) {
+        ssTopMult << " (Unranked)";
+    }
+    sf::Text topMultText(font, ssTopMult.str(), 18);
+    topMultText.setStyle(sf::Text::Bold);
+    topMultText.setFillColor(sf::Color(255, 215, 60));
+    sf::FloatRect tmb = topMultText.getLocalBounds();
+    topMultText.setPosition({ 1224.0f - tmb.size.x, 43.0f });
+    target.draw(topMultText);
 
-    sf::Text sec2(font);
-    sec2.setCharacterSize(15);
-    sec2.setFillColor(sf::Color(255, 130, 110));
-    sec2.setString("DIFFICULTY INCREASE");
-    sec2.setPosition({ 230.0f, 272.0f });
-    target.draw(sec2);
+    // Column Headers for the 8 groups
+    float startX = 56.0f;
+    float cardW = 138.0f;
+    float gapX = 8.0f;
 
-    sf::Text sec3(font);
-    sec3.setCharacterSize(15);
-    sec3.setFillColor(sf::Color(170, 150, 255));
-    sec3.setString("SPECIAL & CONVERSION");
-    sec3.setPosition({ 230.0f, 392.0f });
-    target.draw(sec3);
+    for (uint8_t g = 0; g < 8; ++g) {
+        float colX = startX + g * (cardW + gapX);
 
-    // Render Mod Cards
+        sf::Color groupColor(MOD_GROUPS[g].colorHex);
+
+        sf::RectangleShape headerBar({ cardW, 24.0f });
+        headerBar.setPosition({ colX, 74.0f });
+        headerBar.setFillColor(sf::Color(groupColor.r / 5, groupColor.g / 5, groupColor.b / 5, 220));
+        headerBar.setOutlineThickness(1.0f);
+        headerBar.setOutlineColor(groupColor);
+        target.draw(headerBar);
+
+        sf::Text headerText(font, MOD_GROUPS[g].name, 12);
+        headerText.setStyle(sf::Text::Bold);
+        headerText.setFillColor(groupColor);
+        sf::FloatRect hb = headerText.getLocalBounds();
+        headerText.setOrigin({ hb.position.x + hb.size.x * 0.5f, hb.position.y + hb.size.y * 0.5f });
+        headerText.setPosition({ colX + cardW * 0.5f, 74.0f + 12.0f });
+        target.draw(headerText);
+    }
+
+    // Render Mod Buttons
     for (size_t i = 0; i < modButtons.size(); ++i) {
         const auto& mb = modButtons[i];
         bool isActive = ctx.mods.has(mb.mod);
+        bool isIncomp = ctx.mods.incompatible(mb.mod);
         bool isHovered = (hoveredModIndex == static_cast<int>(i));
+        sf::Color groupColor(MOD_GROUPS[mb.group].colorHex);
 
         sf::RectangleShape card(mb.bounds.size);
         card.setPosition(mb.bounds.position);
 
         if (isActive) {
-            card.setFillColor(sf::Color(55, 85, 160, 245));
-            card.setOutlineThickness(2.5f);
-            card.setOutlineColor(sf::Color(140, 205, 255));
-        } else if (isHovered) {
-            card.setFillColor(sf::Color(45, 50, 68, 235));
-            card.setOutlineThickness(1.5f);
-            card.setOutlineColor(sf::Color(120, 135, 175));
-        } else {
-            card.setFillColor(sf::Color(30, 33, 46, 210));
+            card.setFillColor(sf::Color(35, 55, 95, 245));
+            card.setOutlineThickness(1.8f);
+            card.setOutlineColor(sf::Color(120, 190, 255));
+        } else if (isIncomp) {
+            card.setFillColor(sf::Color(20, 22, 28, 160));
             card.setOutlineThickness(1.0f);
-            card.setOutlineColor(sf::Color(55, 60, 80));
+            card.setOutlineColor(sf::Color(35, 38, 48));
+        } else if (isHovered) {
+            card.setFillColor(sf::Color(42, 46, 62, 235));
+            card.setOutlineThickness(1.2f);
+            card.setOutlineColor(sf::Color(110, 130, 175));
+        } else {
+            card.setFillColor(sf::Color(25, 27, 38, 210));
+            card.setOutlineThickness(1.0f);
+            card.setOutlineColor(sf::Color(45, 48, 65));
         }
         target.draw(card);
 
-        // Mod Acronym (Large)
-        sf::Text acroText(font);
-        acroText.setCharacterSize(22);
-        acroText.setFillColor(isActive ? sf::Color::White : sf::Color(215, 220, 235));
-        acroText.setString(mb.acronym);
-        auto ab = acroText.getLocalBounds();
+        // Pill badge for acronym
+        sf::RectangleShape pill({ 34.0f, 22.0f });
+        pill.setPosition({ mb.bounds.position.x + 5.0f, mb.bounds.position.y + 6.0f });
+
+        if (isActive) {
+            pill.setFillColor(groupColor);
+        } else if (isIncomp) {
+            pill.setFillColor(sf::Color(35, 37, 45));
+        } else {
+            pill.setFillColor(sf::Color(35, 40, 56));
+            pill.setOutlineThickness(1.0f);
+            pill.setOutlineColor(sf::Color(65, 75, 100));
+        }
+        target.draw(pill);
+
+        sf::Text acroText(font, mb.acronym, 11);
+        acroText.setStyle(sf::Text::Bold);
+        if (isActive) {
+            acroText.setFillColor(sf::Color(15, 15, 22));
+        } else if (isIncomp) {
+            acroText.setFillColor(sf::Color(90, 95, 105));
+        } else {
+            acroText.setFillColor(sf::Color(230, 235, 245));
+        }
+        sf::FloatRect ab = acroText.getLocalBounds();
         acroText.setOrigin({ ab.position.x + ab.size.x * 0.5f, ab.position.y + ab.size.y * 0.5f });
-        acroText.setPosition({ mb.bounds.position.x + mb.bounds.size.x * 0.5f, mb.bounds.position.y + 24.0f });
+        acroText.setPosition({ mb.bounds.position.x + 5.0f + 17.0f, mb.bounds.position.y + 6.0f + 11.0f });
         target.draw(acroText);
 
-        // Mod Name (Sub)
-        sf::Text nameText(font);
-        nameText.setCharacterSize(12);
-        nameText.setFillColor(isActive ? sf::Color(220, 240, 255) : sf::Color(150, 155, 170));
-        nameText.setString(mb.name);
-        auto nb = nameText.getLocalBounds();
-        nameText.setOrigin({ nb.position.x + nb.size.x * 0.5f, nb.position.y + nb.size.y * 0.5f });
-        nameText.setPosition({ mb.bounds.position.x + mb.bounds.size.x * 0.5f, mb.bounds.position.y + 50.0f });
+        // Mod Name (Short/Trimmed)
+        sf::Text nameText(font, mb.name, 11);
+        if (isActive) {
+            nameText.setStyle(sf::Text::Bold);
+            nameText.setFillColor(sf::Color::White);
+        } else if (isIncomp) {
+            nameText.setFillColor(sf::Color(90, 95, 105));
+        } else {
+            nameText.setFillColor(sf::Color(190, 195, 210));
+        }
+        nameText.setPosition({ mb.bounds.position.x + 44.0f, mb.bounds.position.y + 8.0f });
         target.draw(nameText);
     }
 
-    // Score multiplier at bottom
-    std::ostringstream ssMult;
-    ssMult << "Score Multiplier: " << std::fixed << std::setprecision(2) << ctx.mods.getScoreMultiplier() << "x";
-    if (ctx.mods.has(Mod::Autoplay) || ctx.mods.has(Mod::Relax)) {
-        ssMult << " (Unranked)";
-    }
-    sf::Text multText(font);
-    multText.setCharacterSize(20);
-    multText.setFillColor(sf::Color(255, 215, 80));
-    multText.setString(ssMult.str());
-    multText.setPosition({ 420.0f, 572.0f });
-    target.draw(multText);
+    // Bottom Info Bar & Description
+    sf::RectangleShape divider({ 1168.0f, 1.0f });
+    divider.setPosition({ 56.0f, 580.0f });
+    divider.setFillColor(sf::Color(50, 55, 75));
+    target.draw(divider);
 
+    if (hoveredModIndex >= 0 && hoveredModIndex < static_cast<int>(modButtons.size())) {
+        const auto& hm = modButtons[hoveredModIndex];
+        std::ostringstream ssHeader;
+        ssHeader << "[" << hm.acronym << "] " << hm.name << "  (" << MOD_GROUPS[hm.group].name << ")  •  Score: "
+                 << std::fixed << std::setprecision(2) << hm.multiplier << "x";
+        sf::Text hText(font, ssHeader.str(), 16);
+        hText.setStyle(sf::Text::Bold);
+        hText.setFillColor(sf::Color(MOD_GROUPS[hm.group].colorHex));
+        hText.setPosition({ 56.0f, 592.0f });
+        target.draw(hText);
+
+        sf::Text dText(font, hm.description, 13);
+        dText.setFillColor(sf::Color(200, 205, 220));
+        dText.setPosition({ 56.0f, 620.0f });
+        target.draw(dText);
+    } else {
+        std::string activeLabel = ctx.mods.getActiveModsLabel();
+        if (activeLabel.empty()) activeLabel = "None";
+        std::ostringstream ssActive;
+        ssActive << "Active Mods: " << activeLabel << "  •  Score Multiplier: "
+                 << std::fixed << std::setprecision(2) << ctx.mods.getMultiplier() << "x";
+        sf::Text hText(font, ssActive.str(), 16);
+        hText.setStyle(sf::Text::Bold);
+        hText.setFillColor(sf::Color(255, 215, 60));
+        hText.setPosition({ 56.0f, 592.0f });
+        target.draw(hText);
+
+        sf::Text hintText(font, "Hover over any modifier to view details • [R] Shuffle • [Del] Clear • [Esc] Close", 13);
+        hintText.setFillColor(sf::Color(140, 145, 165));
+        hintText.setPosition({ 56.0f, 620.0f });
+        target.draw(hintText);
+    }
+
+    modShuffleBtn->draw(target);
     modResetBtn->draw(target);
     modCloseBtn->draw(target);
 }
