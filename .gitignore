@@ -19,6 +19,7 @@ thirdparty/rosu-pp-ffi/target/
 # Archives & Dist:
 *.zip
 *.tar.gz
+dist/
 dist-*/
 
 # IDE:

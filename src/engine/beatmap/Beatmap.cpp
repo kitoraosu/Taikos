@@ -68,20 +68,80 @@ double Beatmap::getBpmMultiplierAt(double time) const {
     return 1.0;
 }
 
-double Beatmap::getSliderVelocityAt(double time) const {
-    // В osu!taiko sliderMultiplier умножается на 1.4f (HitObjectManagerTaiko.cs:88)
-    double taikoSliderMultiplier = sliderMultiplier * 1.4;
-    double bl = getBeatLengthAt(time, true);
-    if (bl <= 0.0) bl = 600.0;
+void Beatmap::buildScrollTable() {
+    scrollTable.clear();
+    double sm = sliderMultiplier * 1.4; // TAIKO_VELOCITY_MULTIPLIER = 1.4
 
-    // Скорость скролла ноты в пикселях за миллисекунду:
-    // sv = (SliderScoringPointDistance * SliderTickRate) / bl = (100 * taikoSliderMultiplier) / bl
-    double speedPxPerMs = (100.0 * taikoSliderMultiplier) / bl;
-    return std::clamp(speedPxPerMs, 0.05, 10.0);
+    if (timingPoints.empty()) {
+        scrollTable.push_back({ 0.0, (sm * 100.0) / 500.0 });
+        return;
+    }
+
+    // Stable sort timing points by time so file order is preserved for simultaneous points
+    std::vector<TimingPoint> raw = timingPoints;
+    std::stable_sort(raw.begin(), raw.end(), [](const TimingPoint& a, const TimingPoint& b) {
+        return a.time < b.time;
+    });
+
+    double beat = 500.0;
+    for (const auto& p : raw) {
+        if (p.uninherited && p.beatLength > 0.0) {
+            beat = p.beatLength;
+            break;
+        }
+    }
+
+    // Group timing points by timestamp (matching taiko-rs chunk_by)
+    size_t i = 0;
+    while (i < raw.size()) {
+        int groupTime = raw[i].time;
+        size_t j = i;
+        double sv = 1.0;
+
+        while (j < raw.size() && raw[j].time == groupTime) {
+            if (raw[j].uninherited && raw[j].beatLength > 0.0) {
+                beat = raw[j].beatLength;
+            }
+            if (!raw[j].uninherited && raw[j].beatLength < 0.0) {
+                sv = -100.0 / raw[j].beatLength;
+            }
+            j++;
+        }
+
+        // Green line SV on a red line's ms wins over red line's 1x reset
+        double clampedSv = std::max(sv, 0.01);
+        double clampedBeat = std::max(beat, 1e-4);
+        double velocity = (sm * 100.0 * clampedSv) / clampedBeat;
+
+        scrollTable.push_back({ static_cast<double>(groupTime), velocity });
+        i = j;
+    }
+
+    if (scrollTable.empty()) {
+        scrollTable.push_back({ 0.0, (sm * 100.0) / std::max(beat, 1e-4) });
+    }
+}
+
+double Beatmap::getSliderVelocityAt(double time) const {
+    if (scrollTable.empty()) {
+        double sm = sliderMultiplier * 1.4;
+        return (sm * 100.0) / 500.0;
+    }
+
+    auto it = std::upper_bound(scrollTable.begin(), scrollTable.end(), time,
+        [](double t, const ScrollPoint& sp) {
+            return t < sp.time;
+        });
+
+    if (it == scrollTable.begin()) {
+        return scrollTable.front().velocity;
+    }
+    return std::prev(it)->velocity;
 }
 
 void Beatmap::computeObjectVelocities() {
     calculateDifficultyVariables();
+    buildScrollTable();
     for (auto& obj : hitObjects) {
         obj.speed = getSliderVelocityAt(obj.time);
     }

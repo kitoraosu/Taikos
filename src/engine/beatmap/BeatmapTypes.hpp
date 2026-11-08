@@ -68,6 +68,11 @@ struct TimingPoint {
     int effects = 0;           // kiai и т.д.
 };
 
+struct ScrollPoint {
+    double time = 0.0;
+    double velocity = 1.0;     // px/ms
+};
+
 struct TaikoHitObject {
     int time = 0;              // мс начала
     int endTime = 0;           // мс окончания (для слайдера/спиннера)

@@ -3,6 +3,7 @@
 #include "IScreen.hpp"
 #include "../beatmap/Beatmap.hpp"
 #include "../score/ScoreDatabase.hpp"
+#include "../mods/ModManager.hpp"
 #include "../ui/Button.hpp"
 #include "../ui/BackgroundRenderer.hpp"
 #include "../storyboard/StoryboardRenderer.hpp"
@@ -62,8 +63,28 @@ private:
     int hoveredCarouselIndex = -1;
 
     std::unique_ptr<Button> backButton;
+    std::unique_ptr<Button> modsButton;
+    std::unique_ptr<Button> randomButton;
     std::unique_ptr<Button> refreshButton;
     std::unique_ptr<Button> playButton;
+
+    // Mod Selector Modal
+    bool isModSelectOpen = false;
+    struct ModButton {
+        Mod mod;
+        std::string acronym;
+        std::string name;
+        std::string description;
+        sf::FloatRect bounds;
+    };
+    std::vector<ModButton> modButtons;
+    std::unique_ptr<Button> modResetBtn;
+    std::unique_ptr<Button> modCloseBtn;
+    int hoveredModIndex = -1;
+
+    void initModButtons();
+    void renderModSelector(sf::RenderTarget& target, GameContext& ctx);
+    void selectRandomBeatmap(GameContext& ctx);
 
     // Left info panel
     sf::RectangleShape infoPanelBg;

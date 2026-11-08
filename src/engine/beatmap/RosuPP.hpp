@@ -11,7 +11,9 @@ extern "C" {
     void* rosu_beatmap_from_bytes(const uint8_t* bytes, size_t len);
     void rosu_beatmap_free(void* bm_ptr);
     double rosu_beatmap_taiko_stars(const void* bm_ptr);
+    double rosu_beatmap_taiko_stars_with_mods(const void* bm_ptr, uint32_t mods);
     double rosu_beatmap_taiko_pp(const void* bm_ptr, uint32_t combo, uint32_t n300, uint32_t n100, uint32_t n_misses);
+    double rosu_beatmap_taiko_pp_with_mods(const void* bm_ptr, uint32_t combo, uint32_t n300, uint32_t n100, uint32_t n_misses, uint32_t mods);
     double rosu_calculate_taiko_stars_from_bytes(const uint8_t* bytes, size_t len);
 }
 
@@ -68,14 +70,16 @@ public:
         }
     }
 
-    double getStars() const {
+    double getStars(uint32_t mods = 0) const {
         if (!handle) return 0.0;
-        return rosu_beatmap_taiko_stars(handle);
+        if (mods == 0) return rosu_beatmap_taiko_stars(handle);
+        return rosu_beatmap_taiko_stars_with_mods(handle, mods);
     }
 
-    double calculatePP(uint32_t combo, uint32_t n300, uint32_t n100, uint32_t nMisses) const {
+    double calculatePP(uint32_t combo, uint32_t n300, uint32_t n100, uint32_t nMisses, uint32_t mods = 0) const {
         if (!handle) return 0.0;
-        return rosu_beatmap_taiko_pp(handle, combo, n300, n100, nMisses);
+        if (mods == 0) return rosu_beatmap_taiko_pp(handle, combo, n300, n100, nMisses);
+        return rosu_beatmap_taiko_pp_with_mods(handle, combo, n300, n100, nMisses, mods);
     }
 
     static double calculateStarsForFile(const std::filesystem::path& osuPath) {

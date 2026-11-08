@@ -3,12 +3,21 @@
 #include "ScreenManager.hpp"
 #include "../filesystem/filesystem.hpp"
 #include "../score/ScoreDatabase.hpp"
+#include "../skin/SkinManager.hpp"
 #include "../animations/easing.h"
 #include <cstdint>
 #include <ctime>
 #include <iomanip>
 #include <sstream>
 #include <cmath>
+
+static inline double mapDifficultyRange(double od, double min, double mid, double max) {
+    if (od > 5.0)
+        return mid + (max - mid) * (od - 5.0) / 5.0;
+    if (od < 5.0)
+        return mid - (mid - min) * (5.0 - od) / 5.0;
+    return mid;
+}
 
 static constexpr float TARGET_X = 200.0f;
 static constexpr float TRACK_Y = 200.0f;
@@ -21,13 +30,14 @@ GameplayScreen::GameplayScreen(const sf::Font& font)
       comboText(font, "0x", 36),
       accText(font, "100.00%", 22),
       ppText(font, "0.0pp", 22),
+      modsHudText(font, "", 20),
       songTitleText(font, "", 20),
       pauseTitle(font, "PAUSED", 52),
       hitErrorBar(font, { 640.0f, 675.0f })
 {
-    // Загрузка текстур нот
-    texturesLoaded = hitCircleTex.loadFromFile(resolve_asset_path("assets/hitcircle.png")) &&
-                     hitCircleOverTex.loadFromFile(resolve_asset_path("assets/hitcircleover.png"));
+    // Загрузка текстур нот через SkinManager
+    texturesLoaded = hitCircleTex.loadFromFile(SkinManager::resolveTexture("Default", "hitcircle.png").string()) &&
+                     hitCircleOverTex.loadFromFile(SkinManager::resolveTexture("Default", "hitcircleover.png").string());
 
     // Игровая дорожка (Track)
     trackBg.setSize({ 1280.0f, TRACK_HEIGHT });
@@ -85,6 +95,10 @@ GameplayScreen::GameplayScreen(const sf::Font& font)
     ppText.setFillColor(sf::Color(255, 215, 60)); // Gold PP
     ppText.setStyle(sf::Text::Bold);
     ppText.setPosition({ 1140.0f, 95.0f });
+
+    modsHudText.setFillColor(sf::Color(140, 205, 255));
+    modsHudText.setStyle(sf::Text::Bold);
+    modsHudText.setPosition({ 1140.0f, 125.0f });
 
     songTitleText.setFillColor(sf::Color(230, 230, 240));
     songTitleText.setPosition({ 40.0f, 25.0f });
@@ -153,7 +167,49 @@ void GameplayScreen::onEnter(GameContext& ctx) {
 
     // Загрузка rosu-pp и настройка UR бара
     rosuHandle.loadFromFile(beatmap.filePath);
-    hitErrorBar.setWindows(beatmap.hitWindow300, beatmap.hitWindow100, beatmap.hitWindow50);
+
+    // Загрузка текстур нот активного скина
+    std::string currentSkin = ctx.config.getCurrentSkin();
+    texturesLoaded = hitCircleTex.loadFromFile(SkinManager::resolveTexture(currentSkin, "hitcircle.png").string()) &&
+                     hitCircleOverTex.loadFromFile(SkinManager::resolveTexture(currentSkin, "hitcircleover.png").string());
+
+    // Расчет хит-окон с учетом модов (HR / EZ)
+    float od = beatmap.overallDifficulty;
+    if (ctx.mods.has(Mod::HardRock)) {
+        od = std::min(10.0f, od * 1.4f);
+    } else if (ctx.mods.has(Mod::Easy)) {
+        od = od * 0.5f;
+    }
+    hitWindow50  = mapDifficultyRange(od, 135.0, 95.0, 70.0);
+    hitWindow100 = mapDifficultyRange(od, 120.0, 80.0, 50.0);
+    hitWindow300 = mapDifficultyRange(od, 50.0, 35.0, 20.0);
+
+    // Модификаторы скорости скролла (HR / EZ)
+    noteSpeedMultiplier = 1.0f;
+    if (ctx.mods.has(Mod::HardRock)) noteSpeedMultiplier = 1.4f;
+    else if (ctx.mods.has(Mod::Easy)) noteSpeedMultiplier = 0.8f;
+
+    // Модификаторы нот Swap / Random
+    if (ctx.mods.has(Mod::Swap)) {
+        for (auto& obj : beatmap.hitObjects) {
+            obj.color = (obj.color == TaikoColor::Don) ? TaikoColor::Kat : TaikoColor::Don;
+        }
+    } else if (ctx.mods.has(Mod::Random)) {
+        for (auto& obj : beatmap.hitObjects) {
+            obj.color = (rand() % 2 == 0) ? TaikoColor::Don : TaikoColor::Kat;
+        }
+    }
+
+    // Отображение активных модов в HUD
+    if (ctx.mods.getMask() != 0) {
+        std::ostringstream ssMods;
+        ssMods << "+" << ctx.mods.getModString();
+        modsHudText.setString(ssMods.str());
+    } else {
+        modsHudText.setString("");
+    }
+
+    hitErrorBar.setWindows(hitWindow300, hitWindow100, hitWindow50);
     hitErrorBar.reset();
     currentPP = 0.0;
     ppText.setString("0.0pp");
@@ -204,6 +260,7 @@ void GameplayScreen::restartGame(GameContext& ctx) {
     fs::path musicPath = beatmap.songDirectory / beatmap.audioFilename;
     if (checkFileExist(musicPath)) {
         ctx.audio.loadAudio(musicPath);
+        ctx.audio.setAudioSpeed(ctx.mods.getSpeedRate());
     }
 
     int firstTime = beatmap.getFirstObjectTime();
@@ -220,6 +277,7 @@ void GameplayScreen::onExit(GameContext& ctx) {
     if (ctx.audio.checkMusicIsActive()) {
         ctx.audio.stopAudio();
     }
+    ctx.audio.setAudioSpeed(1.0f);
     storyboardRenderer.unload();
     videoPlayer.unload();
 }
@@ -272,11 +330,11 @@ void GameplayScreen::processHit(TaikoColor keyColor, GameContext& ctx) {
         if (note.hit) continue;
 
         double diff = std::abs(note.time - currentAudioPos);
-        if (note.time > currentAudioPos + beatmap.hitWindow50) {
+        if (note.time > currentAudioPos + hitWindow50) {
             break;
         }
 
-        if (diff <= beatmap.hitWindow50) {
+        if (diff <= hitWindow50) {
             if (diff < bestDiff) {
                 bestDiff = diff;
                 bestIndex = static_cast<int>(i);
@@ -287,6 +345,13 @@ void GameplayScreen::processHit(TaikoColor keyColor, GameContext& ctx) {
     if (bestIndex != -1) {
         auto& note = beatmap.hitObjects[bestIndex];
 
+        // Relax mod: any key hits the right note color
+        if (ctx.mods.has(Mod::Relax)) {
+            keyColor = note.color;
+        }
+
+        double scoreMult = ctx.mods.getScoreMultiplier();
+
         if (note.color == keyColor) {
             note.hit = true;
 
@@ -296,26 +361,34 @@ void GameplayScreen::processHit(TaikoColor keyColor, GameContext& ctx) {
 
             float hitOffset = static_cast<float>(currentAudioPos - note.time);
 
-            if (bestDiff <= beatmap.hitWindow300) {
+            if (bestDiff <= hitWindow300) {
                 note.judgement = Judgement::Great;
                 score.count300++;
                 score.combo++;
-                score.totalScore += 300 * std::min(score.combo, 100);
+                score.totalScore += static_cast<long long>(300 * std::min(score.combo, 100) * scoreMult);
                 triggerJudgementEffect(Judgement::Great, static_cast<int>(note.time - currentAudioPos));
                 hitErrorBar.addHit(hitOffset, sf::Color(60, 200, 255));
-            } else if (bestDiff <= beatmap.hitWindow100) {
+            } else if (bestDiff <= hitWindow100) {
                 note.judgement = Judgement::Good;
                 score.count100++;
                 score.combo++;
-                score.totalScore += 100 * std::min(score.combo, 100);
+                score.totalScore += static_cast<long long>(100 * std::min(score.combo, 100) * scoreMult);
                 triggerJudgementEffect(Judgement::Good, static_cast<int>(note.time - currentAudioPos));
                 hitErrorBar.addHit(hitOffset, sf::Color(80, 220, 90));
+
+                if (ctx.mods.has(Mod::Perfect)) {
+                    isFinished = true; // Perfect fail on Good (100)
+                }
             } else {
                 note.judgement = Judgement::Miss;
                 score.countMiss++;
                 score.combo = 0;
                 triggerJudgementEffect(Judgement::Miss, static_cast<int>(note.time - currentAudioPos));
                 hitErrorBar.addHit(hitOffset, sf::Color(255, 80, 80));
+
+                if (ctx.mods.has(Mod::SuddenDeath) || ctx.mods.has(Mod::Perfect)) {
+                    isFinished = true; // SuddenDeath / Perfect fail on Miss
+                }
             }
 
             if (score.combo > score.maxCombo) {
@@ -323,7 +396,7 @@ void GameplayScreen::processHit(TaikoColor keyColor, GameContext& ctx) {
             }
 
             if (rosuHandle.isValid()) {
-                currentPP = rosuHandle.calculatePP(score.maxCombo, score.count300, score.count100, score.countMiss);
+                currentPP = rosuHandle.calculatePP(score.maxCombo, score.count300, score.count100, score.countMiss, ctx.mods.getRosuModsMask());
                 std::ostringstream ssPP;
                 ssPP << std::fixed << std::setprecision(1) << currentPP << "pp";
                 ppText.setString(ssPP.str());
@@ -336,8 +409,12 @@ void GameplayScreen::processHit(TaikoColor keyColor, GameContext& ctx) {
             triggerJudgementEffect(Judgement::Miss, static_cast<int>(note.time - currentAudioPos));
             hitErrorBar.addHit(static_cast<float>(currentAudioPos - note.time), sf::Color(255, 80, 80));
 
+            if (ctx.mods.has(Mod::SuddenDeath) || ctx.mods.has(Mod::Perfect)) {
+                isFinished = true; // SuddenDeath / Perfect fail on Miss
+            }
+
             if (rosuHandle.isValid()) {
-                currentPP = rosuHandle.calculatePP(score.maxCombo, score.count300, score.count100, score.countMiss);
+                currentPP = rosuHandle.calculatePP(score.maxCombo, score.count300, score.count100, score.countMiss, ctx.mods.getRosuModsMask());
                 std::ostringstream ssPP;
                 ssPP << std::fixed << std::setprecision(1) << currentPP << "pp";
                 ppText.setString(ssPP.str());
@@ -462,20 +539,40 @@ void GameplayScreen::update(float dt, GameContext& ctx) {
         currentAudioPos = ctx.audio.getSmoothedMusicPos();
     }
 
+    // Autoplay mod: automatic hits
+    if (ctx.mods.has(Mod::Autoplay)) {
+        while (nextNoteIndex < beatmap.hitObjects.size()) {
+            auto& note = beatmap.hitObjects[nextNoteIndex];
+            if (note.hit) {
+                nextNoteIndex++;
+                continue;
+            }
+            if (currentAudioPos >= note.time) {
+                processHit(note.color, ctx);
+            } else {
+                break;
+            }
+        }
+    }
+
     // Пропуск нот (Miss по тайм-ауту)
     for (size_t i = nextNoteIndex; i < beatmap.hitObjects.size(); ++i) {
         auto& note = beatmap.hitObjects[i];
         if (note.hit) continue;
 
-        if (currentAudioPos > note.time + beatmap.hitWindow50) {
+        if (currentAudioPos > note.time + hitWindow50) {
             note.hit = true;
             note.judgement = Judgement::Miss;
             score.countMiss++;
             score.combo = 0;
             triggerJudgementEffect(Judgement::Miss, 0);
 
+            if (ctx.mods.has(Mod::SuddenDeath) || ctx.mods.has(Mod::Perfect)) {
+                isFinished = true; // SuddenDeath / Perfect fail on Miss
+            }
+
             if (rosuHandle.isValid()) {
-                currentPP = rosuHandle.calculatePP(score.maxCombo, score.count300, score.count100, score.countMiss);
+                currentPP = rosuHandle.calculatePP(score.maxCombo, score.count300, score.count100, score.countMiss, ctx.mods.getRosuModsMask());
                 std::ostringstream ssPP;
                 ssPP << std::fixed << std::setprecision(1) << currentPP << "pp";
                 ppText.setString(ssPP.str());
@@ -618,7 +715,7 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
             if (t > currentAudioPos + 2500) break;
 
             double sv = beatmap.getSliderVelocityAt(t);
-            float bx = TARGET_X + static_cast<float>(t - currentAudioPos) * static_cast<float>(sv);
+            float bx = TARGET_X + static_cast<float>(t - currentAudioPos) * static_cast<float>(sv * noteSpeedMultiplier);
             if (bx >= TARGET_X - 100.0f && bx <= 1280.0f) {
                 barline.setPosition({ bx, TRACK_Y + 4.0f });
                 target.draw(barline);
@@ -641,7 +738,8 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
         const auto& note = beatmap.hitObjects[i];
         if (note.hit) continue;
 
-        float nx = TARGET_X + static_cast<float>(note.time - currentAudioPos) * static_cast<float>(note.speed);
+        float speed = static_cast<float>(note.speed) * noteSpeedMultiplier;
+        float nx = TARGET_X + static_cast<float>(note.time - currentAudioPos) * speed;
         if (nx < TARGET_X - 140.0f) continue;
         if (nx > 1340.0f) {
             if (note.time > currentAudioPos + 4000) break;
@@ -657,11 +755,22 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
     // Отрисовка в обратном порядке: более ранние ноты рисуются поверх более поздних
     for (int idx = static_cast<int>(visibleIndices.size()) - 1; idx >= 0; --idx) {
         const auto& note = beatmap.hitObjects[visibleIndices[idx]];
-        float nx = TARGET_X + static_cast<float>(note.time - currentAudioPos) * static_cast<float>(note.speed);
+        float speed = static_cast<float>(note.speed) * noteSpeedMultiplier;
+        float nx = TARGET_X + static_cast<float>(note.time - currentAudioPos) * speed;
+
+        // Hidden mod: note fades out over first 37.5% of its travel towards drum (taiko-rs/lazer)
+        float alphaMult = 1.0f;
+        if (ctx.mods.has(Mod::Hidden)) {
+            float u = (nx - TARGET_X) / (1280.0f - TARGET_X);
+            alphaMult = std::clamp((u - 0.625f) / 0.375f, 0.0f, 1.0f);
+        }
+        if (alphaMult <= 0.005f) continue;
 
         // Крупный канонический размер нот!
         float radius = note.isBig ? 68.0f : 48.0f;
-        sf::Color noteColor = (note.color == TaikoColor::Don) ? ctx.config.getDonColour() : ctx.config.getKaColour();
+        sf::Color baseNoteColor = (note.color == TaikoColor::Don) ? ctx.config.getDonColour() : ctx.config.getKaColour();
+        sf::Color noteColor(baseNoteColor.r, baseNoteColor.g, baseNoteColor.b, static_cast<uint8_t>(baseNoteColor.a * alphaMult));
+        sf::Color overColor(255, 255, 255, static_cast<uint8_t>(255 * alphaMult));
 
         if (texturesLoaded) {
             sf::Sprite noteSprite(hitCircleTex);
@@ -679,6 +788,7 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
             overSprite.setScale({ scaleOver, scaleOver });
             overSprite.setOrigin({ overSize.x / 2.0f, overSize.y / 2.0f });
             overSprite.setPosition({ nx, NOTE_Y });
+            overSprite.setColor(overColor);
             target.draw(overSprite);
         } else {
             sf::CircleShape fallbackCircle(radius);
@@ -686,7 +796,7 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
             fallbackCircle.setPosition({ nx, NOTE_Y });
             fallbackCircle.setFillColor(noteColor);
             fallbackCircle.setOutlineThickness(3.5f);
-            fallbackCircle.setOutlineColor(sf::Color::White);
+            fallbackCircle.setOutlineColor(overColor);
             target.draw(fallbackCircle);
         }
     }
@@ -777,6 +887,41 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
         storyboardRenderer.drawOverlay(target, static_cast<int>(currentAudioPos));
     }
 
+    // 6.8. Flashlight mod overlay
+    if (ctx.mods.has(Mod::Flashlight)) {
+        float visRadius = 220.0f;
+        sf::Color flDark(5, 5, 8, 252);
+
+        // Top band
+        sf::RectangleShape maskTop({ 1280.0f, NOTE_Y - visRadius });
+        maskTop.setFillColor(flDark);
+        target.draw(maskTop);
+
+        // Bottom band
+        sf::RectangleShape maskBottom({ 1280.0f, 720.0f - (NOTE_Y + visRadius) });
+        maskBottom.setPosition({ 0.0f, NOTE_Y + visRadius });
+        maskBottom.setFillColor(flDark);
+        target.draw(maskBottom);
+
+        // Left band (before drum)
+        sf::RectangleShape maskLeft({ 0.0f, visRadius * 2.0f });
+        if (TARGET_X - visRadius > 0.0f) {
+            maskLeft.setSize({ TARGET_X - visRadius, visRadius * 2.0f });
+            maskLeft.setPosition({ 0.0f, NOTE_Y - visRadius });
+            maskLeft.setFillColor(flDark);
+            target.draw(maskLeft);
+        }
+
+        // Right band (hiding incoming notes beyond circle)
+        float rStart = TARGET_X + visRadius;
+        if (rStart < 1280.0f) {
+            sf::RectangleShape maskRight({ 1280.0f - rStart, visRadius * 2.0f });
+            maskRight.setPosition({ rStart, NOTE_Y - visRadius });
+            maskRight.setFillColor(flDark);
+            target.draw(maskRight);
+        }
+    }
+
     // 7. HUD
     target.draw(progressBarBg);
     target.draw(progressBar);
@@ -785,6 +930,7 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
     target.draw(comboText);
     target.draw(accText);
     target.draw(ppText);
+    target.draw(modsHudText);
 
     // 7.5. Hit Error / UR Bar
     hitErrorBar.draw(target);
