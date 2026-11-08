@@ -123,6 +123,10 @@ void Music::reset() {
         stream = 0;
     }
     length = 0;
+    audioTime = 0.0;
+    skipInterpolation = true;
+    isPlaying = false;
+    initialFreq = 44100.0f;
 }
 
 void Music::load(const fs::path& path) {
@@ -134,11 +138,29 @@ void Music::load(const fs::path& path) {
 #endif
     if (!stream) {
         std::cerr << "Failed to load music: " << path.string() << " (BASS error: " << BASS_ErrorGetCode() << ")\n";
+        initialFreq = 44100.0f;
+    } else {
+        BASS_CHANNELINFO info;
+        if (BASS_ChannelGetInfo(stream, &info)) {
+            initialFreq = static_cast<float>(info.freq);
+        } else {
+            initialFreq = 44100.0f;
+        }
     }
     this->length = get_length();
+    this->audioTime = 0.0;
+    this->skipInterpolation = true;
+    this->isPlaying = false;
 }
 
-int Music::GetPos() { return get_pos(); }
+int Music::GetPos() { 
+    return static_cast<int>(audioTime); 
+}
+
+double Music::GetSmoothedPos() const {
+    return audioTime;
+}
+
 int Music::GetLength() { return get_length(); }
 int Music::GetLengthD_S() { return static_cast<int>(get_double_length_S()); }
 
@@ -146,6 +168,8 @@ void Music::ResetPos() {
     if (stream) {
         BASS_ChannelSetPosition(stream, 0, BASS_POS_BYTE);
     }
+    audioTime = 0.0;
+    skipInterpolation = true;
 }
 
 void Music::SetPos(double posSeconds) {
@@ -153,24 +177,32 @@ void Music::SetPos(double posSeconds) {
         QWORD bytes = BASS_ChannelSeconds2Bytes(stream, posSeconds);
         BASS_ChannelSetPosition(stream, bytes, BASS_POS_BYTE);
     }
+    audioTime = posSeconds * 1000.0;
+    skipInterpolation = true;
 }
 
 void Music::Play() {
     if (stream) {
         BASS_ChannelPlay(stream, FALSE);
     }
+    isPlaying = true;
+    skipInterpolation = true;
 }
 
 void Music::Pause() {
     if (stream) {
         BASS_ChannelPause(stream);
     }
+    isPlaying = false;
+    skipInterpolation = true;
 }
 
 void Music::Stop() {
     if (stream) {
         BASS_ChannelStop(stream);
     }
+    isPlaying = false;
+    skipInterpolation = true;
     reset();
 }
 
@@ -183,6 +215,68 @@ void Music::SetVolume(float volume) {
 bool Music::checkActive() {
     if (!stream) return false;
     return BASS_ChannelIsActive(stream) == BASS_ACTIVE_PLAYING;
+}
+
+void Music::update(float dt) {
+    if (!stream) {
+        audioTime = 0.0;
+        return;
+    }
+
+    bool active = (BASS_ChannelIsActive(stream) == BASS_ACTIVE_PLAYING);
+    if (!active) {
+        isPlaying = false;
+        QWORD posBytes = BASS_ChannelGetPosition(stream, BASS_POS_BYTE);
+        audioTime = BASS_ChannelBytes2Seconds(stream, posBytes) * 1000.0;
+        skipInterpolation = true;
+        return;
+    }
+
+    isPlaying = true;
+
+    // Direct BASS channel position in ms
+    QWORD posBytes = BASS_ChannelGetPosition(stream, BASS_POS_BYTE);
+    double sourceTime = BASS_ChannelBytes2Seconds(stream, posBytes) * 1000.0;
+
+    // Detect playback rate adjustment (e.g. pitch or frequency changes)
+    float currentFreq = initialFreq;
+    if (initialFreq > 0.0f) {
+        BASS_ChannelGetAttribute(stream, BASS_ATTRIB_FREQ, &currentFreq);
+    }
+    double rate = (initialFreq > 0.0f) ? (static_cast<double>(currentFreq) / initialFreq) : 1.0;
+    if (rate <= 0.0) rate = 1.0;
+
+    double elapsedMs = static_cast<double>(dt) * 1000.0;
+    double increase = elapsedMs * rate;
+
+    // osu!-style AudioEngine clock interpolation:
+    if (skipInterpolation || audioTime <= 0.0 || sourceTime <= 0.0) {
+        audioTime = sourceTime;
+        skipInterpolation = false;
+    } else {
+        double proposedTime = audioTime + increase;
+        double diff = proposedTime - sourceTime;
+
+        // Smooth relaxation towards source position (osu! AudioEngine diff / 8)
+        proposedTime -= diff / 8.0;
+        diff = proposedTime - sourceTime;
+
+        double aimDiff = (rate < 1.0) ? 12.0 : 25.0;
+
+        if (std::abs(diff) > aimDiff * 2.0) {
+            // Hard snap if drift is too large (e.g. seek or big hitch)
+            audioTime = sourceTime;
+        } else if (diff < -aimDiff) {
+            // Running behind source
+            audioTime += increase * 2.0;
+        } else if (diff < aimDiff) {
+            // Normal smooth interpolation
+            audioTime = proposedTime;
+        } else {
+            // Running ahead of source
+            audioTime += increase * 0.5;
+        }
+    }
 }
 
 // Audio
@@ -271,7 +365,12 @@ void Audio::downAudioVol() {
     setAudioVolume(this->musicVolume - 0.025f);
 }
 
+void Audio::update(float dt) {
+    this->music.update(dt);
+}
+
 int Audio::getMusicPos() { return this->music.GetPos(); }
+double Audio::getSmoothedMusicPos() const { return this->music.GetSmoothedPos(); }
 float Audio::getSoundVolume() { return this->soundsVolume; }
 float Audio::getMusicVolume() { return this->musicVolume; }
 bool Audio::checkMusicIsActive() { return this->music.checkActive(); }

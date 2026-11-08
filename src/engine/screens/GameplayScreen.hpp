@@ -7,6 +7,8 @@
 #include "../ui/BackgroundRenderer.hpp"
 #include "../storyboard/StoryboardRenderer.hpp"
 #include "../video/VideoPlayer.hpp"
+#include "../ui/HitErrorBar.hpp"
+#include "../beatmap/RosuPP.hpp"
 #include <vector>
 #include <deque>
 #include <memory>
@@ -68,9 +70,15 @@ private:
     sf::Text scoreText;
     sf::Text comboText;
     sf::Text accText;
+    sf::Text ppText;
     sf::Text songTitleText;
     sf::RectangleShape progressBarBg;
     sf::RectangleShape progressBar;
+
+    // UR / Hit Error Bar & rosu-pp
+    HitErrorBar hitErrorBar;
+    RosuBeatmapHandle rosuHandle;
+    double currentPP = 0.0;
 
     // Эффекты
     std::vector<HitEffect> hitEffects;
@@ -82,7 +90,7 @@ private:
     bool audioStarted = false;
     sf::Clock leadInClock;
     int leadInMs = 0;
-    int currentAudioPos = 0;
+    double currentAudioPos = 0.0;
     size_t nextNoteIndex = 0;
 
     // Пауза UI

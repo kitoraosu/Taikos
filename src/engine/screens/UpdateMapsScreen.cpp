@@ -4,6 +4,7 @@
 #include "../filesystem/filesystem.hpp"
 #include "../beatmap/BeatmapParser.hpp"
 #include "../beatmap/BeatmapDatabase.hpp"
+#include "../beatmap/RosuPP.hpp"
 #include <algorithm>
 #include <iostream>
 #include <fstream>
@@ -172,6 +173,9 @@ void UpdateMapsScreen::runScanWorker() {
                 }
             }
             bmap.storyboardFilename = sbFile;
+
+            // Calculate Taiko Star Rating using rosu-pp
+            bmap.starRating = RosuBeatmapHandle::calculateStarsForFile(bmap.filePath);
 
             {
                 std::lock_guard<std::mutex> lock(statusMutex);

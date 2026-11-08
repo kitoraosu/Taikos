@@ -92,6 +92,7 @@ struct TaikoScore {
     int combo = 0;
     int maxCombo = 0;
     long long totalScore = 0;
+    double pp = 0.0;
 
     double getAccuracy() const {
         int totalNotes = count300 + count100 + countMiss;

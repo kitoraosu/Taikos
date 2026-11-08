@@ -13,7 +13,8 @@ SettingsScreen::SettingsScreen(const sf::Font& f)
       sectionColors(font, "NOTE COLOURS", 22),
       musicVolText(font, "Music: 10.0%", 20),
       hitsoundVolText(font, "HitSounds: 10.0%", 20),
-      noteLimitText(font, "Max Notes on Screen: 50", 20)
+      noteLimitText(font, "Max Notes on Screen: 50", 20),
+      colorPicker(f)
 {
     // Title styling
     titleText.setFillColor(sf::Color(255, 200, 100));
@@ -60,14 +61,14 @@ SettingsScreen::SettingsScreen(const sf::Font& f)
     donColorBox.setOutlineThickness(2.0f);
     donColorBox.setOutlineColor(sf::Color::White);
 
-    btnDonColorToggle = std::make_unique<Button>(sf::Vector2f(125.0f, 440.0f), sf::Vector2f(180.0f, 35.0f), "Cycle Don Color", font, 18, sf::Color(80, 60, 70));
+    btnDonColorToggle = std::make_unique<Button>(sf::Vector2f(125.0f, 440.0f), sf::Vector2f(180.0f, 35.0f), "Pick Don Color", font, 18, sf::Color(140, 50, 60));
 
     kaColorBox.setSize({ 35.0f, 35.0f });
     kaColorBox.setPosition({ 340.0f, 440.0f });
     kaColorBox.setOutlineThickness(2.0f);
     kaColorBox.setOutlineColor(sf::Color::White);
 
-    btnKaColorToggle = std::make_unique<Button>(sf::Vector2f(385.0f, 440.0f), sf::Vector2f(180.0f, 35.0f), "Cycle Ka Color", font, 18, sf::Color(60, 70, 90));
+    btnKaColorToggle = std::make_unique<Button>(sf::Vector2f(385.0f, 440.0f), sf::Vector2f(180.0f, 35.0f), "Pick Ka Color", font, 18, sf::Color(40, 80, 140));
 
     // Gameplay & Visual toggles
     btnStoryboard     = std::make_unique<Button>(sf::Vector2f(680.0f, 140.0f), sf::Vector2f(280.0f, 40.0f), "Storyboard: ON", font, 18, sf::Color(50, 110, 80));
@@ -200,31 +201,19 @@ void SettingsScreen::onEnter(GameContext& ctx) {
         refreshUI(ctx);
     });
 
-    // Color cyclers
+    // Color pickers
     btnDonColorToggle->setCallback([this, &ctx]() {
-        static const std::vector<sf::Color> donPresets = {
-            sf::Color(255, 0, 0, 255),      // Red (Classic)
-            sf::Color(255, 69, 0, 255),     // Orange Red
-            sf::Color(220, 20, 60, 255),    // Crimson
-            sf::Color(255, 20, 147, 255)    // Deep Pink
-        };
-        static size_t donIdx = 0;
-        donIdx = (donIdx + 1) % donPresets.size();
-        ctx.config.setDonColour(donPresets[donIdx]);
-        refreshUI(ctx);
+        colorPicker.open("PICK DON COLOR", ctx.config.getDonColour(), [this, &ctx](sf::Color col) {
+            ctx.config.setDonColour(col);
+            refreshUI(ctx);
+        });
     });
 
     btnKaColorToggle->setCallback([this, &ctx]() {
-        static const std::vector<sf::Color> kaPresets = {
-            sf::Color(0, 0, 255, 255),      // Blue (Classic)
-            sf::Color(0, 191, 255, 255),    // Deep Sky Blue
-            sf::Color(0, 255, 255, 255),    // Cyan
-            sf::Color(72, 61, 139, 255)     // Dark Slate Blue
-        };
-        static size_t kaIdx = 0;
-        kaIdx = (kaIdx + 1) % kaPresets.size();
-        ctx.config.setKaColour(kaPresets[kaIdx]);
-        refreshUI(ctx);
+        colorPicker.open("PICK KAT COLOR", ctx.config.getKaColour(), [this, &ctx](sf::Color col) {
+            ctx.config.setKaColour(col);
+            refreshUI(ctx);
+        });
     });
 
     // Storyboard toggle
@@ -290,6 +279,8 @@ void SettingsScreen::onExit(GameContext& ctx) {
 }
 
 void SettingsScreen::handleEvent(const sf::Event& event, GameContext& ctx) {
+    if (colorPicker.handleEvent(event, ctx.window)) return;
+
     // If currently rebinding a key, intercept KeyPressed
     if (currentRebind != RebindTarget::None) {
         if (const auto* keyPress = event.getIf<sf::Event::KeyPressed>()) {
@@ -318,6 +309,22 @@ void SettingsScreen::handleEvent(const sf::Event& event, GameContext& ctx) {
     if (const auto* mousePress = event.getIf<sf::Event::MouseButtonPressed>()) {
         if (mousePress->button == sf::Mouse::Button::Left) {
             sf::Vector2f mousePos = ctx.window.mapPixelToCoords(mousePress->position);
+
+            if (donColorBox.getGlobalBounds().contains(mousePos)) {
+                colorPicker.open("PICK DON COLOR", ctx.config.getDonColour(), [this, &ctx](sf::Color col) {
+                    ctx.config.setDonColour(col);
+                    refreshUI(ctx);
+                });
+                return;
+            }
+            if (kaColorBox.getGlobalBounds().contains(mousePos)) {
+                colorPicker.open("PICK KAT COLOR", ctx.config.getKaColour(), [this, &ctx](sf::Color col) {
+                    ctx.config.setKaColour(col);
+                    refreshUI(ctx);
+                });
+                return;
+            }
+
             for (auto* btn : allButtons) {
                 if (btn->handleClick(mousePos)) break;
             }
@@ -336,6 +343,7 @@ void SettingsScreen::update(float dt, GameContext& ctx) {
     for (auto* btn : allButtons) {
         btn->update(dt);
     }
+    colorPicker.update(dt);
 }
 
 void SettingsScreen::render(sf::RenderTarget& target, GameContext& ctx) {
@@ -357,5 +365,7 @@ void SettingsScreen::render(sf::RenderTarget& target, GameContext& ctx) {
     for (auto* btn : allButtons) {
         btn->draw(target);
     }
+
+    colorPicker.draw(target);
 }
 

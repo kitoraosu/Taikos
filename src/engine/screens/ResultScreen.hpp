@@ -19,6 +19,7 @@ private:
     sf::Text accText;
     sf::Text comboText;
     sf::Text countsText;
+    sf::Text ppText;
 
     std::unique_ptr<Button> retryBtn;
     std::unique_ptr<Button> backBtn;

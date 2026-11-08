@@ -12,7 +12,8 @@ ResultScreen::ResultScreen(const sf::Font& font)
       scoreText(font, "Score: 0", 28),
       accText(font, "Accuracy: 100.00%", 24),
       comboText(font, "Max Combo: 0x", 24),
-      countsText(font, "300: 0   100: 0   Miss: 0", 22)
+      countsText(font, "300: 0   100: 0   Miss: 0", 22),
+      ppText(font, "0.00 pp", 26)
 {
     titleText.setFillColor(sf::Color(255, 200, 100));
     titleText.setStyle(sf::Text::Bold);
@@ -35,6 +36,10 @@ ResultScreen::ResultScreen(const sf::Font& font)
 
     countsText.setFillColor(sf::Color(180, 200, 220));
     countsText.setPosition({ 60.0f, 330.0f });
+
+    ppText.setFillColor(sf::Color(255, 215, 60)); // Gold PP
+    ppText.setStyle(sf::Text::Bold);
+    ppText.setPosition({ 60.0f, 380.0f });
 
     retryBtn = std::make_unique<Button>(
         sf::Vector2f(440.0f, 620.0f), sf::Vector2f(180.0f, 50.0f),
@@ -86,6 +91,10 @@ void ResultScreen::onEnter(GameContext& ctx) {
              << "    MISS (0): " << score.countMiss;
     countsText.setString(ssCounts.str());
 
+    std::ostringstream ssPP;
+    ssPP << "Performance: " << std::fixed << std::setprecision(2) << score.pp << " pp";
+    ppText.setString(ssPP.str());
+
     retryBtn->setCallback([&ctx]() {
         ctx.screenManager.requestChangeScreen(GameState::GamePlaying);
     });
@@ -133,6 +142,7 @@ void ResultScreen::render(sf::RenderTarget& target, GameContext& ctx) {
     target.draw(accText);
     target.draw(comboText);
     target.draw(countsText);
+    target.draw(ppText);
 
     retryBtn->draw(target);
     backBtn->draw(target);

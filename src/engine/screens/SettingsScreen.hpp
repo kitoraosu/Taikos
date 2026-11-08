@@ -2,6 +2,7 @@
 
 #include "IScreen.hpp"
 #include "../ui/Button.hpp"
+#include "../ui/ColorPicker.hpp"
 #include "../ui/BackgroundRenderer.hpp"
 #include <vector>
 #include <memory>
@@ -60,6 +61,7 @@ private:
     sf::RectangleShape kaColorBox;
     std::unique_ptr<Button> btnDonColorToggle;
     std::unique_ptr<Button> btnKaColorToggle;
+    ColorPicker colorPicker;
 
     // Navigation
     std::unique_ptr<Button> btnBack;
