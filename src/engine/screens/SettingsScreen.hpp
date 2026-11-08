@@ -56,6 +56,13 @@ private:
     std::unique_ptr<Button> btnLimitPreset15k;
     std::unique_ptr<Button> btnLimitPresetInf;
 
+    // FPS Limit
+    sf::Text fpsLimitText;
+    std::unique_ptr<Button> btnFps60;
+    std::unique_ptr<Button> btnFps120;
+    std::unique_ptr<Button> btnFps240;
+    std::unique_ptr<Button> btnFpsUnlimit;
+
     // Colors
     sf::RectangleShape donColorBox;
     sf::RectangleShape kaColorBox;
