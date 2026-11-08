@@ -146,6 +146,7 @@ private:
     bool EnableVideo = true;
     bool EnableNoteLimiter = false;
     int MaxNotesOnScreen = 50;
+    int FpsLimit = 0; // 0 = Unlimited, 60, 120, 240
 
     static sf::Color parseColor(const std::string& val) {
         std::vector<int> comps;
@@ -241,6 +242,8 @@ public:
                     EnableNoteLimiter = (val == "1" || val == "true" || val == "True");
                 } else if (key == "MaxNotesOnScreen") {
                     MaxNotesOnScreen = std::clamp(std::stoi(val), 1, 20000);
+                } else if (key == "FpsLimit") {
+                    FpsLimit = std::max(0, std::stoi(val));
                 }
             } catch (...) {}
         }
@@ -275,6 +278,7 @@ public:
         file << "EnableVideo: " << (EnableVideo ? "1" : "0") << "\n";
         file << "EnableNoteLimiter: " << (EnableNoteLimiter ? "1" : "0") << "\n";
         file << "MaxNotesOnScreen: " << MaxNotesOnScreen << "\n";
+        file << "FpsLimit: " << FpsLimit << "\n";
 
         file.close();
         return true;
@@ -299,6 +303,7 @@ public:
     bool isVideoEnabled() const { return EnableVideo; }
     bool isNoteLimiterEnabled() const { return EnableNoteLimiter; }
     int getMaxNotesOnScreen() const { return MaxNotesOnScreen; }
+    int getFpsLimit() const { return FpsLimit; }
 
     // Setters
     void setSoundsVol(float v) { HitSoundsVolume = std::clamp(v, 0.0f, 1.0f); saveConfig(); }
@@ -319,4 +324,5 @@ public:
     void setVideoEnabled(bool en) { EnableVideo = en; saveConfig(); }
     void setNoteLimiterEnabled(bool en) { EnableNoteLimiter = en; saveConfig(); }
     void setMaxNotesOnScreen(int n) { MaxNotesOnScreen = std::clamp(n, 1, 20000); saveConfig(); }
+    void setFpsLimit(int limit) { FpsLimit = std::max(0, limit); saveConfig(); }
 };

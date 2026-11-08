@@ -14,8 +14,9 @@ GameApp::GameApp()
       font(resolve_asset_path("assets/arial.ttf")),
       fpsCounter(font)
 {
-    // Ограничение кадров 240 FPS (таска 4.2.1)
-    window.setFramerateLimit(240);
+    // Ограничение кадров из конфига (0 = unlimit, 60, 120, 240)
+    int fpsLimit = config.getFpsLimit();
+    window.setFramerateLimit(fpsLimit > 0 ? fpsLimit : 0);
     window.setView(view);
 
     // Инициализация звуков и громкости из конфига

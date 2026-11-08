@@ -14,6 +14,7 @@ SettingsScreen::SettingsScreen(const sf::Font& f)
       musicVolText(font, "Music: 10.0%", 20),
       hitsoundVolText(font, "HitSounds: 10.0%", 20),
       noteLimitText(font, "Max Notes on Screen: 50", 20),
+      fpsLimitText(font, "Frame Rate Limit: Unlimited", 20),
       colorPicker(f)
 {
     // Title styling
@@ -85,6 +86,15 @@ SettingsScreen::SettingsScreen(const sf::Font& f)
     btnLimitPreset15k = std::make_unique<Button>(sf::Vector2f(890.0f, 400.0f), sf::Vector2f(60.0f, 35.0f), "15k", font, 18, sf::Color(60, 60, 80));
     btnLimitPresetInf = std::make_unique<Button>(sf::Vector2f(960.0f, 400.0f), sf::Vector2f(60.0f, 35.0f), "Inf", font, 18, sf::Color(60, 60, 80));
 
+    // FPS Limit
+    fpsLimitText.setFillColor(sf::Color::White);
+    fpsLimitText.setPosition({ 680.0f, 455.0f });
+
+    btnFps60      = std::make_unique<Button>(sf::Vector2f(680.0f, 490.0f), sf::Vector2f(70.0f, 35.0f), "60", font, 18, sf::Color(60, 60, 80));
+    btnFps120     = std::make_unique<Button>(sf::Vector2f(760.0f, 490.0f), sf::Vector2f(70.0f, 35.0f), "120", font, 18, sf::Color(60, 60, 80));
+    btnFps240     = std::make_unique<Button>(sf::Vector2f(840.0f, 490.0f), sf::Vector2f(70.0f, 35.0f), "240", font, 18, sf::Color(60, 60, 80));
+    btnFpsUnlimit = std::make_unique<Button>(sf::Vector2f(920.0f, 490.0f), sf::Vector2f(100.0f, 35.0f), "Unlimit", font, 18, sf::Color(60, 60, 80));
+
     // Back button
     btnBack = std::make_unique<Button>(sf::Vector2f(490.0f, 620.0f), sf::Vector2f(300.0f, 50.0f), "Back to Main Menu", font, 22, sf::Color(80, 80, 110));
 
@@ -96,6 +106,7 @@ SettingsScreen::SettingsScreen(const sf::Font& f)
         btnStoryboard.get(), btnMenuStoryboard.get(), btnVideo.get(), btnNoteLimiter.get(),
         btnLimitMinus.get(), btnLimitPlus.get(),
         btnLimitPreset25.get(), btnLimitPreset50.get(), btnLimitPreset100.get(), btnLimitPreset15k.get(), btnLimitPresetInf.get(),
+        btnFps60.get(), btnFps120.get(), btnFps240.get(), btnFpsUnlimit.get(),
         btnBack.get()
     };
 }
@@ -151,6 +162,26 @@ void SettingsScreen::refreshUI(GameContext& ctx) {
     } else {
         noteLimitText.setString("Max Notes on Screen: " + std::to_string(limit));
     }
+
+    // FPS Limit
+    int fps = ctx.config.getFpsLimit();
+    if (fps <= 0) {
+        fpsLimitText.setString("Frame Rate Limit: Unlimited");
+    } else {
+        fpsLimitText.setString("Frame Rate Limit: " + std::to_string(fps) + " FPS");
+    }
+
+    auto setFpsBtnColor = [](Button* btn, bool active) {
+        if (active) {
+            btn->setColors(sf::Color(40, 110, 60), sf::Color(60, 140, 80), sf::Color::White);
+        } else {
+            btn->setColors(sf::Color(60, 60, 80), sf::Color(80, 80, 105), sf::Color(200, 200, 210));
+        }
+    };
+    setFpsBtnColor(btnFps60.get(), fps == 60);
+    setFpsBtnColor(btnFps120.get(), fps == 120);
+    setFpsBtnColor(btnFps240.get(), fps == 240);
+    setFpsBtnColor(btnFpsUnlimit.get(), fps <= 0);
 
     // Color previews
     donColorBox.setFillColor(ctx.config.getDonColour());
@@ -265,6 +296,28 @@ void SettingsScreen::onEnter(GameContext& ctx) {
     btnLimitPreset15k->setCallback([this, &ctx]() { ctx.config.setMaxNotesOnScreen(15000); refreshUI(ctx); });
     btnLimitPresetInf->setCallback([this, &ctx]() { ctx.config.setMaxNotesOnScreen(20000); refreshUI(ctx); });
 
+    // FPS Limit callbacks
+    btnFps60->setCallback([this, &ctx]() {
+        ctx.config.setFpsLimit(60);
+        ctx.window.setFramerateLimit(60);
+        refreshUI(ctx);
+    });
+    btnFps120->setCallback([this, &ctx]() {
+        ctx.config.setFpsLimit(120);
+        ctx.window.setFramerateLimit(120);
+        refreshUI(ctx);
+    });
+    btnFps240->setCallback([this, &ctx]() {
+        ctx.config.setFpsLimit(240);
+        ctx.window.setFramerateLimit(240);
+        refreshUI(ctx);
+    });
+    btnFpsUnlimit->setCallback([this, &ctx]() {
+        ctx.config.setFpsLimit(0);
+        ctx.window.setFramerateLimit(0);
+        refreshUI(ctx);
+    });
+
     // Back button
     btnBack->setCallback([&ctx]() {
         ctx.config.saveConfig();
@@ -358,6 +411,7 @@ void SettingsScreen::render(sf::RenderTarget& target, GameContext& ctx) {
     target.draw(musicVolText);
     target.draw(hitsoundVolText);
     target.draw(noteLimitText);
+    target.draw(fpsLimitText);
 
     target.draw(donColorBox);
     target.draw(kaColorBox);
