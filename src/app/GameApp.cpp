@@ -127,6 +127,7 @@ void GameApp::run() {
         }
 
         // Обновление
+        audio.update(dt);
         screenManager.update(dt, ctx);
         fpsCounter.update(dt);
         volumeOverlay.update(audio.getSoundVolume(), audio.getMusicVolume());
@@ -159,22 +160,30 @@ void GameApp::runScreenshots() {
     auto saveShot = [&](const std::string& path) {
         window.clear(sf::Color(15, 15, 20));
         screenManager.render(window, ctx);
-        window.display();
         sf::Texture tex(window.getSize());
         tex.update(window);
+        window.display();
+        std::error_code ec;
+        fs::create_directories(fs::path(path).parent_path(), ec);
         tex.copyToImage().saveToFile(path);
     };
 
     screenManager.setInitialScreen(GameState::MenuIntro, ctx);
-    screenManager.update(0.1f, ctx);
+    for (int i = 0; i < 5; ++i) screenManager.update(0.05f, ctx);
     saveShot("assets/screenshots/menu.png");
 
-    screenManager.requestChangeScreen(GameState::SettingsMain);
-    for (int i = 0; i < 10; ++i) screenManager.update(0.05f, ctx);
+    screenManager.setInitialScreen(GameState::SettingsMain, ctx);
+    for (int i = 0; i < 5; ++i) screenManager.update(0.05f, ctx);
     saveShot("assets/screenshots/settings.png");
 
-    screenManager.requestChangeScreen(GameState::MenuSongSelection);
-    for (int i = 0; i < 10; ++i) screenManager.update(0.05f, ctx);
+    screenManager.setInitialScreen(GameState::MenuSongSelection, ctx);
+    for (int i = 0; i < 5; ++i) screenManager.update(0.05f, ctx);
+    sf::Event keyDown = sf::Event::KeyPressed{ sf::Keyboard::Key::Down, sf::Keyboard::Scancode::Down, false, false, false, false };
+    screenManager.handleEvent(keyDown, ctx);
+    sf::Event keyEnter = sf::Event::KeyPressed{ sf::Keyboard::Key::Enter, sf::Keyboard::Scancode::Enter, false, false, false, false };
+    screenManager.handleEvent(keyEnter, ctx);
+    screenManager.handleEvent(keyDown, ctx);
+    for (int i = 0; i < 20; ++i) screenManager.update(0.05f, ctx);
     saveShot("assets/screenshots/song_select.png");
 }
 

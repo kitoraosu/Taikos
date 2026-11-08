@@ -2,8 +2,10 @@
 #include "../../app/GameContext.hpp"
 #include "ScreenManager.hpp"
 #include "../filesystem/filesystem.hpp"
+#include "../score/ScoreDatabase.hpp"
 #include "../animations/easing.h"
 #include <cstdint>
+#include <ctime>
 #include <iomanip>
 #include <sstream>
 #include <cmath>
@@ -18,8 +20,10 @@ GameplayScreen::GameplayScreen(const sf::Font& font)
       scoreText(font, "00000000", 30),
       comboText(font, "0x", 36),
       accText(font, "100.00%", 22),
+      ppText(font, "0.0pp", 22),
       songTitleText(font, "", 20),
-      pauseTitle(font, "PAUSED", 52)
+      pauseTitle(font, "PAUSED", 52),
+      hitErrorBar(font, { 640.0f, 675.0f })
 {
     // Загрузка текстур нот
     texturesLoaded = hitCircleTex.loadFromFile(resolve_asset_path("assets/hitcircle.png")) &&
@@ -77,6 +81,10 @@ GameplayScreen::GameplayScreen(const sf::Font& font)
 
     accText.setFillColor(sf::Color(200, 220, 255));
     accText.setPosition({ 1140.0f, 65.0f });
+
+    ppText.setFillColor(sf::Color(255, 215, 60)); // Gold PP
+    ppText.setStyle(sf::Text::Bold);
+    ppText.setPosition({ 1140.0f, 95.0f });
 
     songTitleText.setFillColor(sf::Color(230, 230, 240));
     songTitleText.setPosition({ 40.0f, 25.0f });
@@ -143,6 +151,13 @@ void GameplayScreen::onEnter(GameContext& ctx) {
         }
     }
 
+    // Загрузка rosu-pp и настройка UR бара
+    rosuHandle.loadFromFile(beatmap.filePath);
+    hitErrorBar.setWindows(beatmap.hitWindow300, beatmap.hitWindow100, beatmap.hitWindow50);
+    hitErrorBar.reset();
+    currentPP = 0.0;
+    ppText.setString("0.0pp");
+
     resumeBtn->setCallback([this, &ctx]() {
         isPaused = false;
         ctx.audio.unPauseAudio();
@@ -172,6 +187,9 @@ void GameplayScreen::restartGame(GameContext& ctx) {
     judgementEffects.clear();
 
     score = TaikoScore();
+    currentPP = 0.0;
+    ppText.setString("0.0pp");
+    hitErrorBar.reset();
 
     for (auto& obj : beatmap.hitObjects) {
         obj.hit = false;
@@ -214,9 +232,8 @@ void GameplayScreen::triggerHitEffect(const sf::Vector2f& pos, const sf::Color& 
     eff.maxLifetime = 0.30f;
     hitEffects.push_back(eff);
 
-    // Анимация подскока комбо и барабана
+    // Анимация подскока комбо
     comboScale = 1.35f;
-    drumScale = 1.15f;
 }
 
 void GameplayScreen::triggerJudgementEffect(Judgement j, int offset) {
@@ -277,27 +294,39 @@ void GameplayScreen::processHit(TaikoColor keyColor, GameContext& ctx) {
             float effRad = note.isBig ? 68.0f : 48.0f;
             triggerHitEffect({ TARGET_X, NOTE_Y }, effCol, effRad);
 
+            float hitOffset = static_cast<float>(currentAudioPos - note.time);
+
             if (bestDiff <= beatmap.hitWindow300) {
                 note.judgement = Judgement::Great;
                 score.count300++;
                 score.combo++;
                 score.totalScore += 300 * std::min(score.combo, 100);
                 triggerJudgementEffect(Judgement::Great, static_cast<int>(note.time - currentAudioPos));
+                hitErrorBar.addHit(hitOffset, sf::Color(60, 200, 255));
             } else if (bestDiff <= beatmap.hitWindow100) {
                 note.judgement = Judgement::Good;
                 score.count100++;
                 score.combo++;
                 score.totalScore += 100 * std::min(score.combo, 100);
                 triggerJudgementEffect(Judgement::Good, static_cast<int>(note.time - currentAudioPos));
+                hitErrorBar.addHit(hitOffset, sf::Color(80, 220, 90));
             } else {
                 note.judgement = Judgement::Miss;
                 score.countMiss++;
                 score.combo = 0;
                 triggerJudgementEffect(Judgement::Miss, static_cast<int>(note.time - currentAudioPos));
+                hitErrorBar.addHit(hitOffset, sf::Color(255, 80, 80));
             }
 
             if (score.combo > score.maxCombo) {
                 score.maxCombo = score.combo;
+            }
+
+            if (rosuHandle.isValid()) {
+                currentPP = rosuHandle.calculatePP(score.maxCombo, score.count300, score.count100, score.countMiss);
+                std::ostringstream ssPP;
+                ssPP << std::fixed << std::setprecision(1) << currentPP << "pp";
+                ppText.setString(ssPP.str());
             }
         } else {
             note.hit = true;
@@ -305,6 +334,14 @@ void GameplayScreen::processHit(TaikoColor keyColor, GameContext& ctx) {
             score.countMiss++;
             score.combo = 0;
             triggerJudgementEffect(Judgement::Miss, static_cast<int>(note.time - currentAudioPos));
+            hitErrorBar.addHit(static_cast<float>(currentAudioPos - note.time), sf::Color(255, 80, 80));
+
+            if (rosuHandle.isValid()) {
+                currentPP = rosuHandle.calculatePP(score.maxCombo, score.count300, score.count100, score.countMiss);
+                std::ostringstream ssPP;
+                ssPP << std::fixed << std::setprecision(1) << currentPP << "pp";
+                ppText.setString(ssPP.str());
+            }
         }
     }
 }
@@ -350,19 +387,27 @@ void GameplayScreen::handleEvent(const sf::Event& event, GameContext& ctx) {
             default: break;
         }
 
-        // Custom Keybinds
+        // Custom Keybinds - strictly prevent auto-repeat spam when keys are held down
         if (keyPress->code == ctx.config.getKeyKatLeft()) {
-            keyKatLeftDown = true;
-            processHit(TaikoColor::Kat, ctx);
+            if (!keyKatLeftDown) {
+                keyKatLeftDown = true;
+                processHit(TaikoColor::Kat, ctx);
+            }
         } else if (keyPress->code == ctx.config.getKeyDonLeft()) {
-            keyDonLeftDown = true;
-            processHit(TaikoColor::Don, ctx);
+            if (!keyDonLeftDown) {
+                keyDonLeftDown = true;
+                processHit(TaikoColor::Don, ctx);
+            }
         } else if (keyPress->code == ctx.config.getKeyDonRight()) {
-            keyDonRightDown = true;
-            processHit(TaikoColor::Don, ctx);
+            if (!keyDonRightDown) {
+                keyDonRightDown = true;
+                processHit(TaikoColor::Don, ctx);
+            }
         } else if (keyPress->code == ctx.config.getKeyKatRight()) {
-            keyKatRightDown = true;
-            processHit(TaikoColor::Kat, ctx);
+            if (!keyKatRightDown) {
+                keyKatRightDown = true;
+                processHit(TaikoColor::Kat, ctx);
+            }
         }
     }
 
@@ -402,10 +447,10 @@ void GameplayScreen::update(float dt, GameContext& ctx) {
     if (leadInMs > 0) {
         int elapsed = static_cast<int>(leadInClock.getElapsedTime().asMilliseconds());
         if (elapsed < leadInMs) {
-            currentAudioPos = elapsed - leadInMs;
+            currentAudioPos = static_cast<double>(elapsed - leadInMs);
         } else {
             leadInMs = 0;
-            currentAudioPos = 0;
+            currentAudioPos = 0.0;
             ctx.audio.playAudio();
             audioStarted = true;
         }
@@ -414,7 +459,7 @@ void GameplayScreen::update(float dt, GameContext& ctx) {
             ctx.audio.playAudio();
             audioStarted = true;
         }
-        currentAudioPos = ctx.audio.getMusicPos();
+        currentAudioPos = ctx.audio.getSmoothedMusicPos();
     }
 
     // Пропуск нот (Miss по тайм-ауту)
@@ -428,27 +473,27 @@ void GameplayScreen::update(float dt, GameContext& ctx) {
             score.countMiss++;
             score.combo = 0;
             triggerJudgementEffect(Judgement::Miss, 0);
+
+            if (rosuHandle.isValid()) {
+                currentPP = rosuHandle.calculatePP(score.maxCombo, score.count300, score.count100, score.countMiss);
+                std::ostringstream ssPP;
+                ssPP << std::fixed << std::setprecision(1) << currentPP << "pp";
+                ppText.setString(ssPP.str());
+            }
         } else {
             nextNoteIndex = i;
             break;
         }
     }
 
-    // Затухание анимаций скейла комбо и барабана к 1.0f
+    // Затухание анимаций скейла комбо к 1.0f (барабан не пульсирует)
     if (comboScale > 1.0f) {
         comboScale = std::max(1.0f, comboScale - dt * 2.5f);
     }
-    if (drumScale > 1.0f) {
-        drumScale = std::max(1.0f, drumScale - dt * 2.0f);
-    }
+    drumScale = 1.0f;
 
-    // Пульсация барабана в бит
-    double beatLength = beatmap.getBeatLengthAt(currentAudioPos, false);
-    if (beatLength > 100.0) {
-        double beatProgress = std::fmod(std::max(0, currentAudioPos), beatLength) / beatLength;
-        float pulse = static_cast<float>(1.0 - beatProgress);
-        drumScale = std::max(drumScale, 1.0f + 0.05f * pulse);
-    }
+    // Обновление Hit Error Bar
+    hitErrorBar.update(dt);
 
     // Обновление HUD
     std::ostringstream ssScore;
@@ -493,14 +538,47 @@ void GameplayScreen::update(float dt, GameContext& ctx) {
 
     // Обновление видео-фона
     if (ctx.config.isVideoEnabled()) {
-        videoPlayer.update(currentAudioPos);
+        videoPlayer.update(static_cast<int>(currentAudioPos));
     }
 
     // Проверка окончания карты
     int lastTime = beatmap.getLastObjectTime();
     if (currentAudioPos > lastTime + 1000 || (audioStarted && !ctx.audio.checkMusicIsActive() && currentAudioPos > 1000)) {
         isFinished = true;
+        score.pp = currentPP;
         ctx.lastScore = score;
+
+        // Сохранение локального скора
+        SavedScore s;
+        s.id = std::to_string(std::time(nullptr));
+        s.beatmapPath = beatmap.filePath.string();
+        s.beatmapTitle = beatmap.title;
+        s.beatmapDiff = beatmap.version;
+        s.playerName = "Player";
+        s.timestamp = static_cast<uint64_t>(std::time(nullptr));
+
+        std::time_t t = std::time(nullptr);
+        std::tm tm{};
+#if defined(_WIN32)
+        localtime_s(&tm, &t);
+#else
+        localtime_r(&t, &tm);
+#endif
+        char buf[32];
+        std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tm);
+        s.dateFormatted = buf;
+
+        s.totalScore = static_cast<int>(score.totalScore);
+        s.maxCombo = score.maxCombo;
+        s.count300 = score.count300;
+        s.count100 = score.count100;
+        s.countMiss = score.countMiss;
+        s.accuracy = score.getAccuracy();
+        s.pp = currentPP;
+        s.grade = score.getGrade();
+
+        ScoreDatabase::addScore(ScoreDatabase::getDefaultDatabasePath(), s);
+
         ctx.screenManager.requestChangeScreen(GameState::GameResults);
     }
 }
@@ -515,7 +593,7 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
 
     // 0.1. Сториборд под геймплеем (Underlay: слои Background, Fail, Pass, Foreground)
     if (ctx.config.isStoryboardEnabled()) {
-        storyboardRenderer.drawUnderlay(target, currentAudioPos);
+        storyboardRenderer.drawUnderlay(target, static_cast<int>(currentAudioPos));
     }
 
     // 1. Трек и разметка
@@ -628,30 +706,55 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
         target.draw(ring);
     }
 
-    // 5. Барабан слева с пульсацией
-    drumRim.setScale({ drumScale, drumScale });
-    drumCenter.setScale({ drumScale, drumScale });
-    target.draw(drumRim);
+    // 5. Барабан слева (Taiko Drum): 4 независимые зоны (Kat L, Kat R, Don L, Don R) БЕЗ пульсации
+    sf::Vector2f drumPos(90.0f, NOTE_Y);
 
-    if (keyKatLeftDown || keyKatRightDown) {
-        sf::CircleShape hl(64.0f);
-        hl.setOrigin({ 64.0f, 64.0f });
-        hl.setScale({ drumScale, drumScale });
-        hl.setPosition({ 90.0f, NOTE_Y });
-        hl.setFillColor(ctx.config.getKaColour());
-        target.draw(hl);
-    }
+    auto drawSemicircle = [&target](sf::Vector2f center, float radius, bool isLeft, sf::Color color) {
+        sf::VertexArray va(sf::PrimitiveType::TriangleFan);
+        va.append(sf::Vertex{ center, color });
+        const int segments = 28;
+        float startAngle = isLeft ? 3.14159265f * 0.5f : -3.14159265f * 0.5f;
+        float endAngle   = isLeft ? 3.14159265f * 1.5f : 3.14159265f * 0.5f;
+        for (int i = 0; i <= segments; ++i) {
+            float angle = startAngle + (endAngle - startAngle) * (static_cast<float>(i) / segments);
+            sf::Vector2f pt = center + sf::Vector2f(std::cos(angle) * radius, std::sin(angle) * radius);
+            va.append(sf::Vertex{ pt, color });
+        }
+        target.draw(va);
+    };
 
-    target.draw(drumCenter);
+    // Kat outer rim: Left and Right
+    sf::Color katBaseColor(45, 45, 58);
+    drawSemicircle(drumPos, 64.0f, true,  keyKatLeftDown  ? ctx.config.getKaColour() : katBaseColor);
+    drawSemicircle(drumPos, 64.0f, false, keyKatRightDown ? ctx.config.getKaColour() : katBaseColor);
 
-    if (keyDonLeftDown || keyDonRightDown) {
-        sf::CircleShape hd(38.0f);
-        hd.setOrigin({ 38.0f, 38.0f });
-        hd.setScale({ drumScale, drumScale });
-        hd.setPosition({ 90.0f, NOTE_Y });
-        hd.setFillColor(ctx.config.getDonColour());
-        target.draw(hd);
-    }
+    // Don inner center: Left and Right
+    sf::Color donBaseColor(65, 65, 80);
+    drawSemicircle(drumPos, 38.0f, true,  keyDonLeftDown  ? ctx.config.getDonColour() : donBaseColor);
+    drawSemicircle(drumPos, 38.0f, false, keyDonRightDown ? ctx.config.getDonColour() : donBaseColor);
+
+    // Outlines & central dividing line
+    sf::CircleShape outerOutline(64.0f);
+    outerOutline.setOrigin({ 64.0f, 64.0f });
+    outerOutline.setPosition(drumPos);
+    outerOutline.setFillColor(sf::Color::Transparent);
+    outerOutline.setOutlineThickness(3.5f);
+    outerOutline.setOutlineColor(sf::Color(190, 190, 220));
+    target.draw(outerOutline);
+
+    sf::CircleShape innerOutline(38.0f);
+    innerOutline.setOrigin({ 38.0f, 38.0f });
+    innerOutline.setPosition(drumPos);
+    innerOutline.setFillColor(sf::Color::Transparent);
+    innerOutline.setOutlineThickness(2.0f);
+    innerOutline.setOutlineColor(sf::Color(140, 140, 160));
+    target.draw(innerOutline);
+
+    sf::RectangleShape divider({ 2.0f, 128.0f });
+    divider.setOrigin({ 1.0f, 64.0f });
+    divider.setPosition(drumPos);
+    divider.setFillColor(sf::Color(190, 190, 220, 220));
+    target.draw(divider);
 
     // 6. Текстовые эффекты Judgement (GREAT / GOOD / MISS)
     for (const auto& eff : judgementEffects) {
@@ -671,7 +774,7 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
 
     // 6.5. Сториборд поверх геймплея (Overlay: слой 4)
     if (ctx.config.isStoryboardEnabled()) {
-        storyboardRenderer.drawOverlay(target, currentAudioPos);
+        storyboardRenderer.drawOverlay(target, static_cast<int>(currentAudioPos));
     }
 
     // 7. HUD
@@ -681,6 +784,10 @@ void GameplayScreen::render(sf::RenderTarget& target, GameContext& ctx) {
     target.draw(scoreText);
     target.draw(comboText);
     target.draw(accText);
+    target.draw(ppText);
+
+    // 7.5. Hit Error / UR Bar
+    hitErrorBar.draw(target);
 
     // 8. Пауза
     if (isPaused) {

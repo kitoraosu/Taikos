@@ -49,42 +49,36 @@ public:
 };
 
 class Music {
-    HSTREAM stream;
-    DWORD fxStream;
-    int length;
-    int pos;
+    HSTREAM stream = 0;
+    DWORD fxStream = 0;
+    int length = 0;
+    float initialFreq = 44100.0f;
+
+    // osu!-style interpolated audio clock
+    double audioTime = 0.0;
+    bool skipInterpolation = true;
+    bool isPlaying = false;
 
     int get_length();
-
     double get_double_length_S();
-
     int get_pos();
 public:
     Music() = default;
 
     void reset();
-
     void load(const fs::path& path);
-
     int GetPos();
-
+    double GetSmoothedPos() const;
     int GetLength();
-
     int GetLengthD_S();
-
     void ResetPos();
-
     void SetPos(double pos);
-
     void Play();
-
     void Pause();
-
     void Stop();
-
     void SetVolume(float volume);
-
     bool checkActive();
+    void update(float dt);
 };
 
 class Audio {
@@ -134,7 +128,11 @@ public:
 
     void downAudioVol();
 
+    void update(float dt);
+
     int getMusicPos();
+
+    double getSmoothedMusicPos() const;
 
     int GetMusicLength();
 

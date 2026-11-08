@@ -37,6 +37,7 @@ public:
     float approachRate = 5.0f;
     float sliderMultiplier = 1.4f;
     float sliderTickRate = 1.0f;
+    double starRating = 0.0;
 
     // Timing & Objects
     std::vector<TimingPoint> timingPoints;

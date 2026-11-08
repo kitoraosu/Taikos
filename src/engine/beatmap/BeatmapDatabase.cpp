@@ -6,7 +6,7 @@
 
 namespace {
     const char DB_MAGIC[8] = {'T', 'A', 'I', 'K', 'O', 'S', 'D', 'B'};
-    const uint32_t DB_VERSION = 2;
+    const uint32_t DB_VERSION = 3;
 
     void writeString(std::ostream& os, const std::string& str) {
         uint32_t len = static_cast<uint32_t>(str.size());
@@ -73,6 +73,7 @@ bool BeatmapDatabase::saveToDatabase(const fs::path& dbPath, const std::vector<B
         os.write(reinterpret_cast<const char*>(&bmap.approachRate), sizeof(bmap.approachRate));
         os.write(reinterpret_cast<const char*>(&bmap.sliderMultiplier), sizeof(bmap.sliderMultiplier));
         os.write(reinterpret_cast<const char*>(&bmap.sliderTickRate), sizeof(bmap.sliderTickRate));
+        os.write(reinterpret_cast<const char*>(&bmap.starRating), sizeof(bmap.starRating));
 
         os.write(reinterpret_cast<const char*>(&bmap.hitWindow300), sizeof(bmap.hitWindow300));
         os.write(reinterpret_cast<const char*>(&bmap.hitWindow100), sizeof(bmap.hitWindow100));
@@ -140,7 +141,7 @@ bool BeatmapDatabase::loadFromDatabase(const fs::path& dbPath, std::vector<Beatm
 
     uint32_t version = 0;
     is.read(reinterpret_cast<char*>(&version), sizeof(version));
-    if (version != DB_VERSION) return false;
+    if (version != 2 && version != 3) return false;
 
     uint32_t count = 0;
     is.read(reinterpret_cast<char*>(&count), sizeof(count));
@@ -181,6 +182,12 @@ bool BeatmapDatabase::loadFromDatabase(const fs::path& dbPath, std::vector<Beatm
         is.read(reinterpret_cast<char*>(&bmap.approachRate), sizeof(bmap.approachRate));
         is.read(reinterpret_cast<char*>(&bmap.sliderMultiplier), sizeof(bmap.sliderMultiplier));
         is.read(reinterpret_cast<char*>(&bmap.sliderTickRate), sizeof(bmap.sliderTickRate));
+
+        if (version >= 3) {
+            is.read(reinterpret_cast<char*>(&bmap.starRating), sizeof(bmap.starRating));
+        } else {
+            bmap.starRating = 0.0;
+        }
 
         is.read(reinterpret_cast<char*>(&bmap.hitWindow300), sizeof(bmap.hitWindow300));
         is.read(reinterpret_cast<char*>(&bmap.hitWindow100), sizeof(bmap.hitWindow100));

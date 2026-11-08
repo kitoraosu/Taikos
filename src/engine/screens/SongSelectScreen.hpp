@@ -2,15 +2,22 @@
 
 #include "IScreen.hpp"
 #include "../beatmap/Beatmap.hpp"
+#include "../score/ScoreDatabase.hpp"
 #include "../ui/Button.hpp"
 #include "../ui/BackgroundRenderer.hpp"
 #include "../storyboard/StoryboardRenderer.hpp"
 #include <vector>
+#include <unordered_map>
 #include <memory>
 #include <string>
 #include <thread>
 #include <atomic>
 #include <mutex>
+
+enum class LeftPanelTab {
+    Info,
+    Records
+};
 
 struct MapsetGroup {
     std::string title;
@@ -18,7 +25,7 @@ struct MapsetGroup {
     std::string creator;
     fs::path songDirectory;
     std::vector<Beatmap> difficulties;
-    bool isExpanded = true;
+    bool isExpanded = false; // Initially collapsed
     std::string storyboardFilename;
 };
 
@@ -29,6 +36,14 @@ struct CarouselItem {
     std::string mainText;
     std::string subText;
     sf::Color badgeColor;
+    double starRating = 0.0;
+    float height = 56.0f;
+    float yPos = 0.0f;
+};
+
+struct CachedThumbnail {
+    sf::Texture texture;
+    bool loaded = false;
 };
 
 class SongSelectScreen : public IScreen {
@@ -57,6 +72,19 @@ private:
     sf::Text songDiffText;
     sf::Text songCreatorText;
     sf::Text songStatsText;
+
+    // Tabs & Local Records
+    LeftPanelTab currentTab = LeftPanelTab::Info;
+    std::unique_ptr<Button> tabInfoBtn;
+    std::unique_ptr<Button> tabRecordsBtn;
+    std::vector<SavedScore> currentScores;
+    float recordScrollPos = 0.0f;
+    int hoveredScoreIndex = -1;
+
+    // Mapset Thumbnail Cache
+    std::unordered_map<std::string, CachedThumbnail> thumbnailCache;
+    void renderLocalRecords(sf::RenderTarget& target);
+    void updateScoresForCurrentSelection();
 
     // Status / empty messages
     sf::Text emptyTitleText;

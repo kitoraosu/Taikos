@@ -34,8 +34,17 @@ if(WIN32)
     set(BASS_DLL "${BASS_ROOT}/win_x64/bass.dll")
 elseif(APPLE)
     set(BASS_LIB "${BASS_ROOT}/osx_universal/libbass.dylib")
+    set(BASS_DLL "${BASS_ROOT}/osx_universal/libbass.dylib")
 else()
     set(BASS_LIB "${BASS_ROOT}/linux_x64/libbass.so")
+endif()
+
+# --- rosu-pp Rust Library ---
+set(ROSU_PP_DIR "${CMAKE_SOURCE_DIR}/thirdparty/rosu-pp-ffi")
+if(WIN32)
+    set(ROSU_PP_LIB "${ROSU_PP_DIR}/target/x86_64-pc-windows-msvc/release/rosu_pp_ffi.lib")
+else()
+    set(ROSU_PP_LIB "${ROSU_PP_DIR}/target/release/librosu_pp_ffi.a")
 endif()
 
 # --- Project Sources ---
@@ -48,6 +57,7 @@ set(SOURCES
     src/engine/beatmap/Beatmap.cpp
     src/engine/beatmap/BeatmapParser.cpp
     src/engine/beatmap/BeatmapDatabase.cpp
+    src/engine/score/ScoreDatabase.cpp
     src/engine/ui/Button.cpp
     src/engine/screens/ScreenManager.cpp
     src/engine/screens/MenuIntroScreen.cpp
@@ -70,13 +80,14 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 
 target_link_libraries(${PROJECT_NAME} PRIVATE 
     ${BASS_LIB}
+    ${ROSU_PP_LIB}
     SFML::Graphics
     SFML::Window
     SFML::System
 )
 
 if(WIN32)
-    target_link_libraries(${PROJECT_NAME} PRIVATE mfplat mfreadwrite mfuuid propsys)
+    target_link_libraries(${PROJECT_NAME} PRIVATE mfplat mfreadwrite mfuuid propsys userenv ws2_32 bcrypt ntdll)
 endif()
 
 if(APPLE)

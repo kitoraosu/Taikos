@@ -14,18 +14,34 @@ private:
     int frameCount = 0;
     float accumulatedTime = 0.0f;
 
+    sf::RectangleShape bgBox;
     sf::Text fpsText;
     sf::Text msText;
 
 public:
     FPSCounter(const sf::Font& font)
-        : lastTime(clock::now()), fpsText(font, "FPS: 0", 16), msText(font, "0.0 ms", 14)
+        : lastTime(clock::now()),
+          bgBox({ 96.0f, 42.0f }),
+          fpsText(font, "0 fps", 14),
+          msText(font, "0.0 ms", 13)
     {
-        fpsText.setFillColor(sf::Color(255, 255, 255, 200));
-        fpsText.setPosition({ 15.0f, 15.0f });
+        // osu! style bottom-right HUD badge
+        const float boxW = 96.0f;
+        const float boxH = 42.0f;
+        const float posX = 1280.0f - boxW - 8.0f;
+        const float posY = 720.0f - boxH - 6.0f;
 
-        msText.setFillColor(sf::Color(180, 180, 180, 180));
-        msText.setPosition({ 15.0f, 35.0f });
+        bgBox.setPosition({ posX, posY });
+        bgBox.setFillColor(sf::Color(15, 15, 20, 200));
+        bgBox.setOutlineThickness(1.5f);
+        bgBox.setOutlineColor(sf::Color(240, 160, 40, 180)); // gold/amber border
+
+        fpsText.setFillColor(sf::Color(255, 255, 255, 240));
+        fpsText.setStyle(sf::Text::Bold);
+        fpsText.setPosition({ posX + 8.0f, posY + 4.0f });
+
+        msText.setFillColor(sf::Color(255, 195, 60, 230)); // amber frame-time
+        msText.setPosition({ posX + 8.0f, posY + 22.0f });
     }
 
     void update(float dt) {
@@ -44,7 +60,7 @@ public:
             accumulatedTime = 0.0f;
 
             std::ostringstream ssFps;
-            ssFps << "FPS: " << static_cast<int>(currentFps);
+            ssFps << static_cast<int>(currentFps) << " fps";
             fpsText.setString(ssFps.str());
 
             std::ostringstream ssMs;
@@ -56,8 +72,8 @@ public:
     float getFps() const { return currentFps; }
 
     void draw(sf::RenderTarget& target) const {
+        target.draw(bgBox);
         target.draw(fpsText);
         target.draw(msText);
     }
 };
-
