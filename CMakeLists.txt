@@ -5,6 +5,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
+# Set Position Independent Code for shared library builds (Linux .so)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON CACHE BOOL "" FORCE)
+
 include(FetchContent)
 
 # ============================================
@@ -73,9 +76,6 @@ else()
     )
 
 FetchContent_MakeAvailable(libzip)
-
-# Set PIC flag for shared library builds (needed for Linux .so linking)
-set(CMAKE_POSITION_INDEPENDENT_CODE ON CACHE BOOL "" FORCE)
 
 
 endif()
