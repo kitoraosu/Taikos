@@ -72,6 +72,11 @@ else()
         GIT_SHALLOW TRUE
     )
 
+FetchContent_MakeAvailable(libzip)
+
+# Set PIC flag for shared library builds (needed for Linux .so linking)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON CACHE BOOL "" FORCE)
+
     FetchContent_MakeAvailable(libzip)
 
 endif()
