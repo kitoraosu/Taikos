@@ -4,6 +4,8 @@ on:
   push:
     branches: [ "main" ]
     tags: [ 'v*' ]
+  pull_request:
+    branches: [ "main" ]
 
 permissions:
   contents: write
@@ -13,72 +15,174 @@ jobs:
     name: Build on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
         include:
           - os: windows-latest
             artifact_name: Taikos-Windows.zip
-            asset_path: build/bin/*
+            archive_format: zip
+            python: python
+            rust_targets: x86_64-pc-windows-msvc
+            rust_lib: thirdparty/rosu-pp-ffi/target/x86_64-pc-windows-msvc/release/rosu_pp_ffi.lib
           - os: ubuntu-latest
             artifact_name: Taikos-Linux.tar.gz
-            asset_path: build/bin/*
+            archive_format: tar.gz
+            python: python3
+            rust_targets: x86_64-unknown-linux-gnu
+            rust_lib: thirdparty/rosu-pp-ffi/target/x86_64-unknown-linux-gnu/release/librosu_pp_ffi.a
           - os: macos-latest
             artifact_name: Taikos-MacOS.zip
-            asset_path: build/bin/*
+            archive_format: zip
+            python: python3
+            rust_targets: x86_64-apple-darwin aarch64-apple-darwin
+            rust_lib: thirdparty/rosu-pp-ffi/target/universal/librosu_pp_ffi.a
 
     steps:
-    - uses: actions/checkout@v4
+    - name: Checkout
+      uses: actions/checkout@v4
       with:
         submodules: recursive
+        fetch-depth: 1
 
-    - name: Install Linux Dependencies
-      if: runner.os == 'Linux'
+    - name: Verify submodules
+      shell: bash
       run: |
+        set -euo pipefail
+        git submodule update --init --recursive
+        if [ ! -f SFML/CMakeLists.txt ]; then
+          echo "::error::The SFML submodule was not checked out"
+          exit 1
+        fi
+        git submodule status --recursive
+
+    - name: Install Linux build dependencies
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
         sudo apt-get update
-        sudo apt-get install -y \
+        sudo apt-get install -y --no-install-recommends \
           libx11-dev \
           libxcursor-dev \
           libxrandr-dev \
+          libxinerama-dev \
+          libxi-dev \
           libudev-dev \
           libgl1-mesa-dev \
-          libflac-dev \
-          libogg-dev \
-          libvorbis-dev \
+          libfreetype-dev \
           libopenal-dev \
-          libvorbisenc2 \
-          libvorbisfile3 \
-          libxi-dev \
-          libxinerama-dev \
-          libfreetype6-dev
+          libflac-dev \
+          libvorbis-dev \
+          libogg-dev \
+          zlib1g-dev
 
-    - name: Build rosu-pp-ffi for Linux
-      if: runner.os == 'Linux'
+    - name: Verify Xcode toolchain
+      if: runner.os == 'macOS'
+      shell: bash
       run: |
-        rustup target add x86_64-unknown-linux-musl
-        cargo build --release --target x86_64-unknown-linux-musl --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
+        set -euo pipefail
+        xcode-select -p
+        xcodebuild -version
+        if ! command -v lipo > /dev/null; then
+          echo "::error::lipo is not available"
+          exit 1
+        fi
+
+    - name: Set up Rust toolchain
+      shell: bash
+      run: |
+        set -euo pipefail
+        rustup --version
+        rustup target add ${{ matrix.rust_targets }}
+
+    - name: Build rosu-pp-ffi static library
+      shell: bash
+      run: |
+        set -euo pipefail
+        cargo clean --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
+        if [ "${{ runner.os }}" == "macOS" ]; then
+          # A universal binary needs a universal static library: build both
+          # slices and merge them with lipo.
+          cargo build --release --target x86_64-apple-darwin --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
+          cargo build --release --target aarch64-apple-darwin --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
+          mkdir -p thirdparty/rosu-pp-ffi/target/universal
+          lipo -create \
+            -output thirdparty/rosu-pp-ffi/target/universal/librosu_pp_ffi.a \
+            thirdparty/rosu-pp-ffi/target/x86_64-apple-darwin/release/librosu_pp_ffi.a \
+            thirdparty/rosu-pp-ffi/target/aarch64-apple-darwin/release/librosu_pp_ffi.a
+          lipo -info thirdparty/rosu-pp-ffi/target/universal/librosu_pp_ffi.a
+        else
+          cargo build --release --target ${{ matrix.rust_targets }} --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
+        fi
+        if [ ! -s "${{ matrix.rust_lib }}" ]; then
+          echo "::error::The rosu-pp-ffi static library is missing or empty: ${{ matrix.rust_lib }}"
+          exit 1
+        fi
+        ls -l "${{ matrix.rust_lib }}"
 
     - name: Configure CMake
-      run: |
-        if [ "${{ runner.os }}" == "macOS" ]; then
-          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
-        else
-          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
-        fi
       shell: bash
+      run: |
+        set -euo pipefail
+        if [ "${{ runner.os }}" == "Windows" ]; then
+          # The default generator on the Windows runners is Visual Studio; -A x64
+          # keeps the toolchain, the Rust target and the packaged artifact on
+          # the same architecture.
+          cmake -B build -S . -A x64
+        else
+          generator=""
+          if command -v ninja > /dev/null; then
+            generator="-G Ninja"
+          fi
+          if [ "${{ runner.os }}" == "macOS" ]; then
+            cmake -B build -S . $generator \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" \
+              -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          else
+            cmake -B build -S . $generator \
+              -DCMAKE_BUILD_TYPE=Release
+          fi
+        fi
 
     - name: Build
-      run: cmake --build build --config Release
-
-    - name: Pack Artifacts
-      if: startsWith(github.ref, 'refs/tags/')
       shell: bash
       run: |
-        cd build/bin
-        if [ "${{ runner.os }}" == "Windows" ]; then
-          tar -a -c -f ../../${{ matrix.artifact_name }} *
-        else
-          tar -cvzf ../../${{ matrix.artifact_name }} .
-        fi
+        set -euo pipefail
+        cmake --build build --config Release --parallel
+
+    - name: Validate the staged runtime layout
+      shell: bash
+      run: |
+        set -euo pipefail
+        ctest --test-dir build --build-config Release --output-on-failure
+
+    - name: Verify the macOS universal binary
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        set -euo pipefail
+        stage_dir="$(cat build/stage-dir.txt)"
+        lipo -info "${stage_dir}/Taikos"
+        lipo -info "${stage_dir}/libbass.dylib"
+        lipo -info thirdparty/bass/osx_universal/libbass.dylib
+
+    - name: Package artifact
+      shell: bash
+      run: |
+        set -euo pipefail
+        ${{ matrix.python }} scripts/package_artifact.py \
+          --stage-dir-file build/stage-dir.txt \
+          --output "${{ matrix.artifact_name }}" \
+          --format "${{ matrix.archive_format }}"
+
+    - name: Upload build artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ matrix.artifact_name }}
+        path: ${{ matrix.artifact_name }}
+        if-no-files-found: error
 
     - name: Upload to Release
       if: startsWith(github.ref, 'refs/tags/')
