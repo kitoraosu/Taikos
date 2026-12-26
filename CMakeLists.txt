@@ -5,6 +5,78 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
+include(FetchContent)
+
+# ============================================
+# ZLIB
+# ============================================
+
+set(ZLIB_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(ZLIB_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+set(ZLIB_BUILD_STATIC ON CACHE BOOL "" FORCE)
+set(ZLIB_INSTALL OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(zlib
+    GIT_REPOSITORY https://github.com/madler/zlib.git
+    GIT_TAG v1.3.1
+    GIT_SHALLOW TRUE
+)
+
+FetchContent_MakeAvailable(zlib)
+
+# Expose static zlib as the standard ZLIB::ZLIB target.
+if(NOT TARGET ZLIB::ZLIB)
+    add_library(ZLIB::ZLIB ALIAS zlibstatic)
+endif()
+
+# Let libzip's FindZLIB.cmake recognize our fetched dependency.
+set(ZLIB_INCLUDE_DIR "${zlib_SOURCE_DIR}" CACHE PATH "" FORCE)
+set(ZLIB_LIBRARY "ZLIB::ZLIB" CACHE STRING "" FORCE)
+set(ZLIB_LIBRARIES "ZLIB::ZLIB")
+set(ZLIB_VERSION "1.3.1")
+
+# ============================================
+# libzip
+# ============================================
+
+set(BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(BUILD_REGRESS OFF CACHE BOOL "" FORCE)
+set(BUILD_OSSFUZZ OFF CACHE BOOL "" FORCE)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_DOC OFF CACHE BOOL "" FORCE)
+
+set(LIBZIP_DO_INSTALL OFF CACHE BOOL "" FORCE)
+
+set(ENABLE_BZIP2 OFF CACHE BOOL "" FORCE)
+set(ENABLE_LZMA OFF CACHE BOOL "" FORCE)
+set(ENABLE_ZSTD OFF CACHE BOOL "" FORCE)
+
+set(ENABLE_COMMONCRYPTO OFF CACHE BOOL "" FORCE)
+set(ENABLE_GNUTLS OFF CACHE BOOL "" FORCE)
+set(ENABLE_OPENSSL OFF CACHE BOOL "" FORCE)
+set(ENABLE_WINDOWS_CRYPTO OFF CACHE BOOL "" FORCE)
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/libzip/CMakeLists.txt")
+
+    add_subdirectory(
+        libzip
+        "${CMAKE_BINARY_DIR}/_deps/libzip-build"
+        EXCLUDE_FROM_ALL
+    )
+
+else()
+
+    FetchContent_Declare(libzip
+        GIT_REPOSITORY https://github.com/nih-at/libzip.git
+        GIT_TAG v1.12.1
+        GIT_SHALLOW TRUE
+    )
+
+    FetchContent_MakeAvailable(libzip)
+
+endif()
+
+
 # --- SFML Submodule / FetchContent ---
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static SFML libraries" FORCE)
 set(SFML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -43,6 +115,8 @@ endif()
 set(ROSU_PP_DIR "${CMAKE_SOURCE_DIR}/thirdparty/rosu-pp-ffi")
 if(WIN32)
     set(ROSU_PP_LIB "${ROSU_PP_DIR}/target/x86_64-pc-windows-msvc/release/rosu_pp_ffi.lib")
+elseif(UNIX)
+    set(ROSU_PP_LIB "${ROSU_PP_DIR}/target/x86_64-unknown-linux-musl/release/librosu_pp_ffi.a")
 else()
     set(ROSU_PP_LIB "${ROSU_PP_DIR}/target/release/librosu_pp_ffi.a")
 endif()
@@ -69,6 +143,7 @@ set(SOURCES
     src/engine/storyboard/StoryBoardJIT.cpp
     src/engine/storyboard/StoryboardRenderer.cpp
     src/engine/video/VideoPlayer.cpp
+    src/engine/archive/ZipExtractor.cpp
 )
 
 add_executable(${PROJECT_NAME} ${SOURCES})
@@ -84,6 +159,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     SFML::Graphics
     SFML::Window
     SFML::System
+    libzip::zip
 )
 
 if(WIN32)
@@ -115,6 +191,7 @@ endif()
 
 # Копирование ресурсов
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets"
-    COMMENT "Assets copied."
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/arial.ttf" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/arial.ttf"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/Skins" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Skins"
+    COMMENT "Font and Skins copied (no assets folder)."
 )

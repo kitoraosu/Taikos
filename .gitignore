@@ -7,6 +7,10 @@ build*/
 Songs/
 Songs/**
 
+# Skins:
+Skins/
+Skins/**
+
 # Config & Database cache:
 songs.db
 scores.db

@@ -198,7 +198,7 @@ void SongSelectScreen::buildMapsets() {
     std::unordered_map<std::string, size_t> folderToSetIndex;
 
     for (const auto& bmap : beatmaps) {
-        std::string folderKey = bmap.songDirectory.filename().string();
+        std::string folderKey = pathToUtf8(bmap.songDirectory.filename());
         if (folderKey.empty()) {
             folderKey = bmap.artist + " - " + bmap.title;
         }
@@ -388,7 +388,7 @@ void SongSelectScreen::selectCarouselItem(int index, GameContext& ctx, bool inst
         songCreatorText.setString("Mapped by " + set.creator);
 
         std::ostringstream ss;
-        std::string folderName = set.songDirectory.filename().string();
+        std::string folderName = pathToUtf8(set.songDirectory.filename());
         if (folderName.length() > 36) folderName = folderName.substr(0, 33) + "...";
         ss << "Folder: " << folderName << "\n"
            << "Difficulties: " << set.difficulties.size() << "\n";
@@ -495,10 +495,10 @@ void SongSelectScreen::updateScoresForCurrentSelection() {
     std::string bmapPath;
     if (item.type == CarouselItem::Type::Difficulty) {
         if (item.diffIndex < set.difficulties.size()) {
-            bmapPath = set.difficulties[item.diffIndex].filePath.string();
+            bmapPath = pathToUtf8(set.difficulties[item.diffIndex].filePath);
         }
     } else if (!set.difficulties.empty()) {
-        bmapPath = set.difficulties[0].filePath.string();
+        bmapPath = pathToUtf8(set.difficulties[0].filePath);
     }
 
     if (!bmapPath.empty()) {

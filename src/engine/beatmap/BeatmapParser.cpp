@@ -1,3 +1,5 @@
+#include "../archive/ZipExtractor.hpp"
+
 #include "BeatmapParser.hpp"
 #include "../filesystem/filesystem.hpp"
 #include "../logger.hpp"
@@ -11,6 +13,23 @@ static std::string trim(const std::string& str) {
     if (first == std::string::npos) return "";
     size_t last = str.find_last_not_of(" \t\r\n");
     return str.substr(first, (last - first + 1));
+}
+
+static std::string getLowerExtension(const fs::path& path)
+{
+    std::string ext = pathToUtf8(path.extension());
+
+    std::transform(
+        ext.begin(),
+        ext.end(),
+        ext.begin(),
+        [](unsigned char c)
+        {
+            return static_cast<char>(std::tolower(c));
+        }
+    );
+
+    return ext;
 }
 
 std::optional<Beatmap> BeatmapParser::parseFile(const fs::path& osuFilePath) {
@@ -176,35 +195,96 @@ std::optional<Beatmap> BeatmapParser::parseFile(const fs::path& osuFilePath) {
     return beatmap;
 }
 
-std::vector<Beatmap> BeatmapParser::scanSongsDirectory(const fs::path& songsDir) {
+std::vector<Beatmap> BeatmapParser::scanSongsDirectory(
+    const fs::path& songsDir
+)
+{
     std::vector<Beatmap> maps;
     std::error_code ec;
 
-    if (!fs::exists(songsDir, ec) || !fs::is_directory(songsDir, ec)) {
+    // =============================================
+    // 1. Ensure Songs directory exists
+    // =============================================
+
+    if (!fs::exists(songsDir, ec) ||
+        !fs::is_directory(songsDir, ec))
+    {
+        ec.clear();
         fs::create_directories(songsDir, ec);
-        return maps; // Папка создана, но пока пуста
+
+        if (ec)
+            return maps;
     }
 
-    for (const auto& entry : fs::recursive_directory_iterator(songsDir, fs::directory_options::skip_permission_denied, ec)) {
-        if (ec) break;
-        if (!entry.is_regular_file(ec)) continue;
+    // =============================================
+    // 2. Extract pending OSZ/ZIP archives
+    // =============================================
 
-        if (entry.path().extension() == ".osu") {
-            auto bmap = parseFile(entry.path());
-            if (bmap.has_value()) {
-                // Принимаем Taiko карты (Mode: 1) и standard карты (Mode: 0) конвертированные в Taiko
-                if (bmap->mode == 1 || bmap->mode == 0) {
-                    maps.push_back(std::move(*bmap));
-                }
+    ZipExtractor::extractPendingArchives(songsDir);
+
+    // =============================================
+    // 3. Scan extracted .osu files
+    // =============================================
+
+    ec.clear();
+
+    for (
+        fs::recursive_directory_iterator it(
+            songsDir,
+            fs::directory_options::skip_permission_denied,
+            ec
+        ),
+        end;
+        !ec && it != end;
+        it.increment(ec)
+    )
+    {
+        const fs::path relative = fs::relative(it->path(), songsDir, ec);
+
+        if (!relative.empty() &&
+            *relative.begin() == fs::path("failed"))
+        {
+            it.disable_recursion_pending();
+            continue;
+        }
+
+        std::error_code statusEc;
+
+        const auto status = it->symlink_status(statusEc);
+
+        if (statusEc ||
+            status.type() != fs::file_type::regular)
+        {
+            continue;
+        }
+
+        if (getLowerExtension(it->path()) != ".osu")
+            continue;
+
+        auto bmap = parseFile(it->path());
+
+        if (bmap.has_value())
+        {
+            // Taiko maps and standard maps converted to Taiko.
+            if (bmap->mode == 1 || bmap->mode == 0)
+            {
+                maps.push_back(std::move(*bmap));
             }
         }
     }
 
-    // Сортировка по Title
-    std::sort(maps.begin(), maps.end(), [](const Beatmap& a, const Beatmap& b) {
-        return a.title < b.title;
-    });
+    // =============================================
+    // 4. Sort by Title
+    // =============================================
+
+    std::sort(
+        maps.begin(),
+        maps.end(),
+        [](const Beatmap& a, const Beatmap& b)
+        {
+            return a.title < b.title;
+        }
+    );
 
     return maps;
 }
-

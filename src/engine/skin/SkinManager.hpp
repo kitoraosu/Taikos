@@ -18,7 +18,7 @@ public:
         if (fs::exists(skinsDir) && fs::is_directory(skinsDir)) {
             for (const auto& entry : fs::directory_iterator(skinsDir)) {
                 if (entry.is_directory()) {
-                    std::string name = entry.path().filename().string();
+                    std::string name = pathToUtf8(entry.path().filename());
                     if (name != "Default") {
                         skins.push_back(name);
                     }

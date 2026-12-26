@@ -250,11 +250,11 @@ public:
 		horRect1.setPosition({ 0.f, 147.f });
 		horRect2.setPosition({ 0.f, 273.f });
 
-		if (!hct.loadFromFile(fs::path(get_executable_path() / "assets/hitcircle.png"))) {
-			std::cout << "NOT assets/hitcircle.png" << '\n';
+		if (!hct.loadFromFile(fs::path(get_executable_path() / "Skins/Default/taikohitcircle.png"))) {
+			std::cout << "NOT Skins/Default/taikohitcircle.png" << '\n';
 		}
-		if (!hcot.loadFromFile(fs::path(get_executable_path() / "assets/hitcircleover.png"))) {
-			std::cout << "NOT assets/hitcircleover.png" << '\n';
+		if (!hcot.loadFromFile(fs::path(get_executable_path() / "Skins/Default/taikohitcircleoverlay.png"))) {
+			std::cout << "NOT Skins/Default/taikohitcircleoverlay.png" << '\n';
 		}
 	};
 

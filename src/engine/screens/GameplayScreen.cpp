@@ -670,7 +670,7 @@ void GameplayScreen::update(float dt, GameContext& ctx) {
         // Сохранение локального скора
         SavedScore s;
         s.id = std::to_string(std::time(nullptr));
-        s.beatmapPath = beatmap.filePath.string();
+        s.beatmapPath = pathToUtf8(beatmap.filePath);
         s.beatmapTitle = beatmap.title;
         s.beatmapDiff = beatmap.version;
         s.playerName = "Player";

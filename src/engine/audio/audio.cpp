@@ -7,8 +7,9 @@
 namespace fs = std::filesystem;
 
 DefaultSounds::DefaultSounds() {
-    pushSound("hitZ", resolve_asset_path("assets/hitsound1.ogg"));
-    pushSound("hitX", resolve_asset_path("assets/hitsound2.ogg"));
+    // don = hitsound1, kat = hitsound2 (переименованы и лежат в Default skin).
+    pushSound("hitZ", resolve_asset_path("Skins/Default/taiko-hitnormal.ogg"));
+    pushSound("hitX", resolve_asset_path("Skins/Default/taiko-hitclap.ogg"));
 }
 
 void DefaultSounds::pushSound(const std::string& key, const fs::path& path) {

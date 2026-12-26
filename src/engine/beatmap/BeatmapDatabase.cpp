@@ -43,8 +43,8 @@ bool BeatmapDatabase::saveToDatabase(const fs::path& dbPath, const std::vector<B
     os.write(reinterpret_cast<const char*>(&count), sizeof(count));
 
     for (const auto& bmap : beatmaps) {
-        writeString(os, bmap.filePath.string());
-        writeString(os, bmap.songDirectory.string());
+        writeString(os, pathToUtf8(bmap.filePath));
+        writeString(os, pathToUtf8(bmap.songDirectory));
         writeString(os, bmap.audioFilename);
         writeString(os, bmap.backgroundFilename);
         writeString(os, bmap.videoFilename);
@@ -151,8 +151,8 @@ bool BeatmapDatabase::loadFromDatabase(const fs::path& dbPath, std::vector<Beatm
 
     for (uint32_t i = 0; i < count; ++i) {
         Beatmap bmap;
-        bmap.filePath = readString(is);
-        bmap.songDirectory = readString(is);
+        bmap.filePath = pathFromStored(readString(is));
+        bmap.songDirectory = pathFromStored(readString(is));
         bmap.audioFilename = readString(is);
         bmap.backgroundFilename = readString(is);
         bmap.videoFilename = readString(is);

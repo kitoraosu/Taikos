@@ -28,6 +28,41 @@
 
 namespace fs = std::filesystem;
 
+// path::string() can throw on Windows for filenames containing characters
+// outside the current ANSI code page. Paths in databases are stored as UTF-8.
+inline std::string pathToUtf8(const fs::path& path) {
+    const auto u8 = path.u8string();
+
+    return std::string(
+        reinterpret_cast<const char*>(u8.data()),
+        u8.size()
+    );
+}
+
+inline fs::path pathFromUtf8(const std::string& value) {
+    try {
+        return fs::u8path(value);
+    } catch (...) {
+        return fs::path(value);
+    }
+}
+
+// Old databases may contain ANSI-encoded paths.
+inline fs::path pathFromStored(const std::string& value) {
+    const fs::path utf8 = pathFromUtf8(value);
+
+    std::error_code ec;
+
+    if (!value.empty() && fs::exists(utf8, ec))
+        return utf8;
+
+    try {
+        return fs::path(value); // Legacy ANSI database entry.
+    } catch (...) {
+        return {};
+    }
+}
+
 inline bool checkFileExist(const fs::path& path) {
     std::error_code ec;
     return fs::exists(path, ec) && fs::is_regular_file(path, ec);

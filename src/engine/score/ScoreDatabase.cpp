@@ -120,10 +120,10 @@ std::vector<SavedScore> ScoreDatabase::getScoresForBeatmap(const fs::path& path,
 
     std::vector<SavedScore> matched;
     // Normalize target path comparison
-    fs::path targetNorm = fs::path(beatmapPath).lexically_normal();
+    fs::path targetNorm = pathFromStored(beatmapPath).lexically_normal();
 
     for (const auto& s : allScores) {
-        fs::path sNorm = fs::path(s.beatmapPath).lexically_normal();
+        fs::path sNorm = pathFromStored(s.beatmapPath).lexically_normal();
         if (sNorm == targetNorm || s.beatmapPath == beatmapPath) {
             matched.push_back(s);
         }

@@ -3,6 +3,7 @@
 #include "IScreen.hpp"
 #include "../beatmap/Beatmap.hpp"
 #include <SFML/Graphics.hpp>
+#include <cstdint>
 #include <thread>
 #include <atomic>
 #include <mutex>
@@ -27,6 +28,7 @@ private:
     void startWorker();
     void stopWorker();
     void runScanWorker();
+    void runScanWorkerImpl();
 
     const sf::Font& font;
 
@@ -49,11 +51,20 @@ private:
     std::atomic<int> currentCount{0};
     std::atomic<int> totalCount{-1}; // -1 means counting in progress
 
+    // Phase 0 = extracting archives, phase 1 = parsing .osu files.
+    std::atomic<int> scanPhase{0};
+    std::atomic<float> extractProgress{0.0f};
+    std::atomic<uint64_t> extractArchiveIndex{0};
+    std::atomic<uint64_t> extractArchiveTotal{0};
+    std::atomic<uint64_t> extractFailedCount{0};
+
     std::mutex statusMutex;
     std::string currentSongTitle;
+    std::string extractArchiveName;
 
     float smoothProgress = 0.0f;
     float pulseTimer = 0.0f;
+    int renderedPhase = -1;
     bool hasRequestedExit = false;
 };
 
