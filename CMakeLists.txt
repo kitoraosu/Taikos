@@ -359,7 +359,14 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 )
 
 if(WIN32)
-    target_link_libraries(${PROJECT_NAME} PRIVATE mfplat mfreadwrite mfuuid propsys userenv ws2_32 bcrypt ntdll)
+    # synchronization.lib provides the Windows 8+ synchronization API set
+    # (api-ms-win-core-synch-l1-2-0): WaitOnAddress, WakeByAddressSingle and
+    # WakeByAddressAll.  The Rust standard library references them, and the
+    # Windows SDK does not export them from kernel32.lib any more, so without
+    # this import library the link step fails with LNK2019.
+    target_link_libraries(${PROJECT_NAME} PRIVATE
+        mfplat mfreadwrite mfuuid propsys userenv ws2_32 bcrypt ntdll
+        synchronization)
 endif()
 
 if(APPLE)
