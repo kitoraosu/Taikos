@@ -1,4 +1,4 @@
-# Taikos 2.0.0
+# Taikos 2.0.1
 
 A high-performance pure **osu!taiko** rhythm game engine written in C++20 and SFML 3 with BASS audio, oppai performance calculation, and JIT storyboard acceleration.
 
