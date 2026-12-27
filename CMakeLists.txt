@@ -6,7 +6,14 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND NOT DEFINED CMAKE_OSX_DEPLOYMENT
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS deployment target")
 endif()
 
-project(Taikos CXX)
+project(Taikos C CXX)
+
+# The Visual C++ runtime is linked statically.  The shipped executable then
+# does not depend on the redistributable DLLs (msvcp140.dll, vcruntime140.dll,
+# vcruntime140_1.dll, ucrtbase.dll) being installed on the machine that runs
+# the game, which used to be the reason for shipping windows64req/.
+cmake_policy(SET CMP0091 NEW)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "" FORCE)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -113,6 +120,13 @@ set(SFML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SFML_BUILD_TEST_SUITE OFF CACHE BOOL "" FORCE)
 set(SFML_BUILD_DOC OFF CACHE BOOL "" FORCE)
 set(SFML_INSTALL_PKGCONFIG_FILES OFF CACHE BOOL "" FORCE)
+# The game only uses the graphics and window modules, the audio is handled by
+# the vendored BASS library.
+set(SFML_BUILD_AUDIO OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_NETWORK OFF CACHE BOOL "" FORCE)
+# Has to match CMAKE_MSVC_RUNTIME_LIBRARY, otherwise the link step fails with
+# a runtime library mismatch.
+set(SFML_USE_STATIC_STD_LIBS ON CACHE BOOL "" FORCE)
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/SFML/CMakeLists.txt")
     add_subdirectory(SFML EXCLUDE_FROM_ALL SYSTEM)
@@ -138,13 +152,11 @@ if(CMAKE_SIZEOF_VOID_P LESS 8)
 endif()
 
 set(TAIKOS_PLATFORM "unknown")
-set(TAIKOS_RUST_TRIPLE "")
 set(TAIKOS_APPLE_ARCHS "")
 set(TAIKOS_APPLE_UNIVERSAL OFF)
 
 if(WIN32)
     set(TAIKOS_PLATFORM "windows")
-    set(TAIKOS_RUST_TRIPLE "x86_64-pc-windows-msvc")
 elseif(APPLE)
     set(TAIKOS_PLATFORM "macos")
     foreach(_arch IN LISTS CMAKE_OSX_ARCHITECTURES)
@@ -162,22 +174,17 @@ elseif(APPLE)
     list(FIND TAIKOS_APPLE_ARCHS "arm64" _has_arm64)
     if(_has_x86_64 GREATER -1 AND _has_arm64 GREATER -1)
         set(TAIKOS_APPLE_UNIVERSAL ON)
-        set(TAIKOS_RUST_TRIPLE "universal")
     elseif(_has_x86_64 GREATER -1)
-        set(TAIKOS_RUST_TRIPLE "x86_64-apple-darwin")
     elseif(_has_arm64 GREATER -1)
-        set(TAIKOS_RUST_TRIPLE "aarch64-apple-darwin")
     else()
         message(FATAL_ERROR "No macOS architecture selected (CMAKE_OSX_ARCHITECTURES is empty).")
     endif()
 else()
     set(TAIKOS_PLATFORM "linux")
-    set(TAIKOS_RUST_TRIPLE "x86_64-unknown-linux-gnu")
 endif()
 
 message(STATUS "Taikos platform        : ${TAIKOS_PLATFORM}")
 message(STATUS "Taikos architectures   : ${CMAKE_SYSTEM_PROCESSOR} (macOS: ${TAIKOS_APPLE_ARCHS})")
-message(STATUS "Taikos Rust target     : ${TAIKOS_RUST_TRIPLE}")
 if(APPLE)
     message(STATUS "Taikos deployment target: ${CMAKE_OSX_DEPLOYMENT_TARGET}")
 endif()
@@ -204,69 +211,24 @@ else()
 endif()
 
 # ============================================
-# rosu-pp Rust static library
+# oppai difficulty and performance calculator
 # ============================================
 
-set(TAIKOS_ROSU_DIR "${CMAKE_SOURCE_DIR}/thirdparty/rosu-pp-ffi")
+# oppai-ng is a single file C89 implementation of the osu! difficulty and pp
+# algorithm that is released into the public domain and vendored in
+# thirdparty/oppai.  It replaces the previous rosu-pp (Rust) dependency, so
+# the project builds with a C/C++ toolchain only.
 
-set(TAIKOS_ROSU_CANDIDATES "")
-if(WIN32)
-    list(APPEND TAIKOS_ROSU_CANDIDATES
-        "${TAIKOS_ROSU_DIR}/target/x86_64-pc-windows-msvc/release/rosu_pp_ffi.lib")
-elseif(APPLE)
-    if(TAIKOS_APPLE_UNIVERSAL)
-        # A universal binary needs a universal static library.
-        list(APPEND TAIKOS_ROSU_CANDIDATES
-            "${TAIKOS_ROSU_DIR}/target/universal/librosu_pp_ffi.a")
-    else()
-        list(APPEND TAIKOS_ROSU_CANDIDATES
-            "${TAIKOS_ROSU_DIR}/target/${TAIKOS_RUST_TRIPLE}/release/librosu_pp_ffi.a"
-            "${TAIKOS_ROSU_DIR}/target/universal/librosu_pp_ffi.a")
-    endif()
-else()
-    # The Rust library is built for the host GNU target: a musl static library
-    # bundles the musl C runtime and cannot be linked into a glibc program
-    # without mixing two C libraries.
-    list(APPEND TAIKOS_ROSU_CANDIDATES
-        "${TAIKOS_ROSU_DIR}/target/x86_64-unknown-linux-gnu/release/librosu_pp_ffi.a"
-        "${TAIKOS_ROSU_DIR}/target/release/librosu_pp_ffi.a")
+set(TAIKOS_OPPAI_DIR "${CMAKE_SOURCE_DIR}/thirdparty/oppai")
+
+if(NOT EXISTS "${TAIKOS_OPPAI_DIR}/oppai.c")
+    message(FATAL_ERROR "The vendored oppai calculator is missing: ${TAIKOS_OPPAI_DIR}/oppai.c")
 endif()
 
-if(NOT ROSU_PP_LIB)
-    foreach(_candidate IN LISTS TAIKOS_ROSU_CANDIDATES)
-        if(EXISTS "${_candidate}")
-            set(ROSU_PP_LIB "${_candidate}")
-            break()
-        endif()
-    endforeach()
-endif()
-
-if(NOT ROSU_PP_LIB)
-    set(_searched "")
-    foreach(_candidate IN LISTS TAIKOS_ROSU_CANDIDATES)
-        set(_searched "${_searched}
-    ${_candidate}")
-    endforeach()
-    message(FATAL_ERROR
-        "The rosu-pp-ffi static library was not found.
-"
-        "Build it before configuring CMake, for example:
-"
-        "    cargo build --release --target ${TAIKOS_RUST_TRIPLE} --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
-"
-        "Searched for:${_searched}
-"
-        "Or point CMake at an existing library with -DROSU_PP_LIB=<path>.")
-endif()
-
-if(NOT EXISTS "${ROSU_PP_LIB}")
-    message(FATAL_ERROR "ROSU_PP_LIB does not exist: ${ROSU_PP_LIB}")
-endif()
-
-file(SIZE "${ROSU_PP_LIB}" TAIKOS_ROSU_SIZE)
-if(TAIKOS_ROSU_SIZE EQUAL 0)
-    message(FATAL_ERROR "The rosu-pp-ffi static library is empty: ${ROSU_PP_LIB}")
-endif()
+add_library(taikos_oppai STATIC "${TAIKOS_OPPAI_DIR}/oppai.c")
+target_compile_definitions(taikos_oppai PRIVATE OPPAI_IMPLEMENTATION)
+target_include_directories(taikos_oppai PUBLIC "${TAIKOS_OPPAI_DIR}")
+set_target_properties(taikos_oppai PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 foreach(_bass IN ITEMS "${TAIKOS_BASS_LINK}" "${TAIKOS_BASS_RUNTIME}")
     if(NOT EXISTS "${_bass}")
@@ -282,7 +244,7 @@ foreach(_bass IN ITEMS "${TAIKOS_BASS_LINK}" "${TAIKOS_BASS_RUNTIME}")
 endforeach()
 
 message(STATUS "Taikos BASS library    : ${TAIKOS_BASS_LINK}")
-message(STATUS "Taikos rosu-pp library : ${ROSU_PP_LIB}")
+message(STATUS "Taikos oppai calculator: ${TAIKOS_OPPAI_DIR}/oppai.c")
 
 # ============================================
 # Runtime resources
@@ -327,6 +289,7 @@ set(SOURCES
     src/engine/beatmap/Beatmap.cpp
     src/engine/beatmap/BeatmapParser.cpp
     src/engine/beatmap/BeatmapDatabase.cpp
+    src/engine/beatmap/RosuPP.cpp
     src/engine/score/ScoreDatabase.cpp
     src/engine/ui/Button.cpp
     src/engine/screens/ScreenManager.cpp
@@ -351,7 +314,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
     ${TAIKOS_BASS_LINK}
-    ${ROSU_PP_LIB}
+    taikos_oppai
     SFML::Graphics
     SFML::Window
     SFML::System
@@ -361,9 +324,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 if(WIN32)
     # synchronization.lib provides the Windows 8+ synchronization API set
     # (api-ms-win-core-synch-l1-2-0): WaitOnAddress, WakeByAddressSingle and
-    # WakeByAddressAll.  The Rust standard library references them, and the
-    # Windows SDK does not export them from kernel32.lib any more, so without
-    # this import library the link step fails with LNK2019.
+    # WakeByAddressAll.  The Windows SDK does not export them from kernel32.lib
+    # any more, so without this import library the link step fails with
+    # LNK2019.
     target_link_libraries(${PROJECT_NAME} PRIVATE
         mfplat mfreadwrite mfuuid propsys userenv ws2_32 bcrypt ntdll
         synchronization)
@@ -425,15 +388,8 @@ list(APPEND TAIKOS_STAGE_COMMANDS
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${TAIKOS_ASSETS_DIR}/hitcircleover.png" "${TAIKOS_STAGE_DIR}/Skins/Default/taikohitcircleoverlay.png"
 )
 
-if(WIN32)
-    # Visual C++ runtime that ships with the repository.
-    list(APPEND TAIKOS_STAGE_COMMANDS
-        COMMAND ${CMAKE_COMMAND}
-            -DSRC_DIR=${CMAKE_SOURCE_DIR}/windows64req/$<CONFIG>
-            -DDST_DIR=${TAIKOS_STAGE_DIR}
-            -P ${CMAKE_SOURCE_DIR}/cmake/CopyRedist.cmake
-    )
-endif()
+# The Visual C++ runtime is linked statically, so the staged artifact does
+# not contain any redistributable DLL.
 
 # Record the staging directory so that packaging scripts do not have to guess
 # the layout of the build tree.

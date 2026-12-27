@@ -28,8 +28,6 @@ REQUIRED_FILES = (
     "Skins/Default/taikohitcircleoverlay.png",
 )
 
-WINDOWS_REDIST = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
-
 BASS_NAMES = ("bass.dll", "libbass.so", "libbass.dylib")
 EXE_NAMES = ("Taikos.exe", "Taikos")
 
@@ -81,11 +79,6 @@ def collect_missing(stage_dir: Path, exe: Path, require_songs: bool) -> list[str
     bass = [name for name in BASS_NAMES if (stage_dir / name).is_file()]
     if not bass:
         missing.append("native library: " + " / ".join(BASS_NAMES))
-
-    if exe.suffix.lower() == ".exe":
-        for relative in WINDOWS_REDIST:
-            if not (stage_dir / relative).is_file():
-                missing.append(f"runtime library: {relative}")
 
     if require_songs:
         songs = stage_dir / "Songs"

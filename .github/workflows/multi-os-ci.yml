@@ -23,20 +23,14 @@ jobs:
             artifact_name: Taikos-Windows.zip
             archive_format: zip
             python: python
-            rust_targets: x86_64-pc-windows-msvc
-            rust_lib: thirdparty/rosu-pp-ffi/target/x86_64-pc-windows-msvc/release/rosu_pp_ffi.lib
           - os: ubuntu-latest
             artifact_name: Taikos-Linux.tar.gz
             archive_format: tar.gz
             python: python3
-            rust_targets: x86_64-unknown-linux-gnu
-            rust_lib: thirdparty/rosu-pp-ffi/target/x86_64-unknown-linux-gnu/release/librosu_pp_ffi.a
           - os: macos-latest
             artifact_name: Taikos-MacOS.zip
             archive_format: zip
             python: python3
-            rust_targets: x86_64-apple-darwin aarch64-apple-darwin
-            rust_lib: thirdparty/rosu-pp-ffi/target/universal/librosu_pp_ffi.a
 
     steps:
     - name: Checkout
@@ -71,10 +65,6 @@ jobs:
           libudev-dev \
           libgl1-mesa-dev \
           libfreetype-dev \
-          libopenal-dev \
-          libflac-dev \
-          libvorbis-dev \
-          libogg-dev \
           zlib1g-dev
 
     - name: Verify Xcode toolchain
@@ -89,46 +79,14 @@ jobs:
           exit 1
         fi
 
-    - name: Set up Rust toolchain
-      shell: bash
-      run: |
-        set -euo pipefail
-        rustup --version
-        rustup target add ${{ matrix.rust_targets }}
-
-    - name: Build rosu-pp-ffi static library
-      shell: bash
-      run: |
-        set -euo pipefail
-        cargo clean --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
-        if [ "${{ runner.os }}" == "macOS" ]; then
-          # A universal binary needs a universal static library: build both
-          # slices and merge them with lipo.
-          cargo build --release --target x86_64-apple-darwin --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
-          cargo build --release --target aarch64-apple-darwin --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
-          mkdir -p thirdparty/rosu-pp-ffi/target/universal
-          lipo -create \
-            -output thirdparty/rosu-pp-ffi/target/universal/librosu_pp_ffi.a \
-            thirdparty/rosu-pp-ffi/target/x86_64-apple-darwin/release/librosu_pp_ffi.a \
-            thirdparty/rosu-pp-ffi/target/aarch64-apple-darwin/release/librosu_pp_ffi.a
-          lipo -info thirdparty/rosu-pp-ffi/target/universal/librosu_pp_ffi.a
-        else
-          cargo build --release --target ${{ matrix.rust_targets }} --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
-        fi
-        if [ ! -s "${{ matrix.rust_lib }}" ]; then
-          echo "::error::The rosu-pp-ffi static library is missing or empty: ${{ matrix.rust_lib }}"
-          exit 1
-        fi
-        ls -l "${{ matrix.rust_lib }}"
-
     - name: Configure CMake
       shell: bash
       run: |
         set -euo pipefail
         if [ "${{ runner.os }}" == "Windows" ]; then
           # The default generator on the Windows runners is Visual Studio; -A x64
-          # keeps the toolchain, the Rust target and the packaged artifact on
-          # the same architecture.
+          # keeps the toolchain and the packaged artifact on the same
+          # architecture.
           cmake -B build -S . -A x64
         else
           generator=""

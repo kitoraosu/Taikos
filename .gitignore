@@ -7,18 +7,11 @@ build*/
 Songs/
 Songs/**
 
-# Skins:
-Skins/
-Skins/**
-
 # Config & Database cache:
 songs.db
 scores.db
 config.ini
 config
-
-# Rust target
-thirdparty/rosu-pp-ffi/target/
 
 # Archives & Dist:
 *.zip
