@@ -1,6 +1,6 @@
 # Taikos 2.0.0
 
-A high-performance pure **osu!taiko** rhythm game engine written in C++20 and SFML 3 with BASS audio, rosu-pp performance calculation, and JIT storyboard acceleration.
+A high-performance pure **osu!taiko** rhythm game engine written in C++20 and SFML 3 with BASS audio, oppai performance calculation, and JIT storyboard acceleration.
 
 ---
 
@@ -13,7 +13,7 @@ A high-performance pure **osu!taiko** rhythm game engine written in C++20 and SF
   - Smooth 240 FPS frame cap with letterbox presentation (1280x720 canvas).
   - **4-Sector Drum:** Separated Kat Left, Don Left, Don Right, and Kat Right visual sectors.
   - **Hit Error Bar (UR Bar):** Instant tick spawn, smooth 1.2s fadeout, and live Unstable Rate calculation.
-  - **Live PP Display:** Powered by native Rust `rosu-pp` integration.
+  - **Live PP Display:** Powered by the vendored `oppai` calculator (pure C, no Rust toolchain needed).
 
 - **Modern McOsu / osu! Style Song Selection:**
   - Curved parabolic carousel with smooth inertia lerp scrolling.
@@ -74,36 +74,12 @@ A high-performance pure **osu!taiko** rhythm game engine written in C++20 and SF
 ### Prerequisites
 - CMake 3.16+
 - C++20 compatible compiler (MSVC 2022, GCC 11+, Clang 13+)
-- Rust toolchain (for building `rosu-pp-ffi`)
 - Git submodules checked out (`git submodule update --init --recursive`)
 
-### 1. Build the Rust library (`rosu-pp-ffi`)
+No Rust toolchain is needed: the difficulty and performance calculator
+(`oppai`) is vendored as a single C file in `thirdparty/oppai`.
 
-`rosu-pp-ffi` is a Rust `staticlib` that has to exist before CMake is configured.
-Without it the configure step stops with an explicit error instead of failing later during the link step.
-
-```bash
-# Windows (MSVC)
-rustup target add x86_64-pc-windows-msvc
-cargo build --release --target x86_64-pc-windows-msvc --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
-
-# Linux (GNU toolchain, same C library as the C++ build)
-rustup target add x86_64-unknown-linux-gnu
-cargo build --release --target x86_64-unknown-linux-gnu --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
-
-# macOS (universal static library: both slices merged with lipo)
-rustup target add x86_64-apple-darwin aarch64-apple-darwin
-cargo build --release --target x86_64-apple-darwin --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
-cargo build --release --target aarch64-apple-darwin --manifest-path thirdparty/rosu-pp-ffi/Cargo.toml
-mkdir -p thirdparty/rosu-pp-ffi/target/universal
-lipo -create -output thirdparty/rosu-pp-ffi/target/universal/librosu_pp_ffi.a thirdparty/rosu-pp-ffi/target/x86_64-apple-darwin/release/librosu_pp_ffi.a thirdparty/rosu-pp-ffi/target/aarch64-apple-darwin/release/librosu_pp_ffi.a
-```
-
-> The Linux build uses the GNU Rust target on purpose: a `x86_64-unknown-linux-musl`
-> static library bundles the musl C runtime and cannot be linked into a glibc
-> program without mixing two C libraries.
-
-### 2. Configure and build
+### 1. Configure and build
 
 ```bash
 # Windows (MSVC, multi-config generator)
@@ -126,9 +102,10 @@ cmake --build build-macos --config Release
 
 The build stages the complete runtime layout next to the executable
 (`build/bin/<Config>` for multi-config generators, `build/bin` for single-config
-generators): the whole `assets/` directory including `arial.ttf`, `Skins/`, the
-BASS runtime library and, on Windows, the Visual C++ runtime from `windows64req/`.
-The directory that holds the layout is written to `<build>/stage-dir.txt`.
+generators): the whole `assets/` directory including `arial.ttf`, `Skins/` and the
+BASS runtime library. The Visual C++ runtime is linked statically, so no
+redistributable DLL is needed next to the executable. The directory that holds
+the layout is written to `<build>/stage-dir.txt`.
 
 ```bash
 ctest --test-dir build --build-config Release --output-on-failure
@@ -141,20 +118,17 @@ python3 scripts/package_artifact.py --stage-dir-file build/stage-dir.txt --outpu
 |--------|---------|-------------|
 | `TAIKOS_STAGE_SKINS` | `ON` | Copy `Skins/` next to the executable |
 | `TAIKOS_STAGE_SONGS` | `OFF` | Copy `Songs/` next to the executable (user beatmap data, can be large) |
-| `ROSU_PP_LIB` | auto detected | Path to the `rosu-pp-ffi` static library |
 
-`Songs/` and `Skins/` hold local user data: both are ignored by git and are not
-part of the repository, so a CI artifact contains the executable, `assets/` and
-the default skin. The game creates `Songs/` next to the executable when it is
-missing.
+`Songs/` holds local user data and is ignored by git, so a CI artifact contains
+the executable, `assets/` and the default skin. The game creates `Songs/` next
+to the executable when it is missing.
 
 ### Continuous integration
 
 `.github/workflows/multi-os-ci.yml` builds and packages the project on
-`windows-latest`, `ubuntu-latest` and `macos-latest`. Every matrix entry builds
-its own Rust static library, configures CMake with the matching architecture,
-validates the staged runtime layout and uploads the archive. The release upload
-only runs for tags.
+`windows-latest`, `ubuntu-latest` and `macos-latest`. Every matrix entry
+configures CMake with the matching architecture, validates the staged runtime
+layout and uploads the archive. The release upload only runs for tags.
 
 ---
 

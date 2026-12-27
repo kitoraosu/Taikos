@@ -412,18 +412,13 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 
 enable_testing()
 
-if(WIN32)
-    set(TAIKOS_REDIST_REQUIRED "msvcp140.dll;vcruntime140.dll;vcruntime140_1.dll")
-else()
-    set(TAIKOS_REDIST_REQUIRED "")
-endif()
-
+# The Visual C++ runtime is linked statically, so the staged layout does not
+# contain any redistributable DLL and none has to be verified.
 add_test(NAME stage_validation
     COMMAND ${CMAKE_COMMAND}
         -DSTAGE_DIR=${TAIKOS_STAGE_DIR}
         -DEXE_NAME=$<TARGET_FILE_NAME:${PROJECT_NAME}>
         -DBASS_NAME=${TAIKOS_BASS_RUNTIME_NAME}
-        -DREDIST_NAMES=${TAIKOS_REDIST_REQUIRED}
         -DREQUIRE_SONGS=$<BOOL:${TAIKOS_STAGE_SONGS}>
         -P ${CMAKE_SOURCE_DIR}/cmake/VerifyStage.cmake
 )
